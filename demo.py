@@ -78,7 +78,8 @@ class dot():
             {'trigger': 'need_mode2', 'source': ['engaged', 'desk_idle'], 'dest': 'guiding_mode2'},
             {'trigger': 'need_mode3', 'source': ['engaged', 'desk_idle'], 'dest': 'guiding_mode3'},
             {'trigger': 'enter_idle', 'source': ['guiding_mode1', 'guiding_mode2', 'guiding_mode3', 'engaged'], 'dest': 'desk_idle'},
-            {'trigger': 'idle_done', 'source': 'desk_idle', 'dest': 'waiting'},
+            {'trigger': 'idle_done', 'source': 'desk_idle', 'dest': 'standby'},
+             {'trigger': 'idle_waiting', 'source': 'desk_idle', 'dest': 'waiting'}, #空闲-->等待
             {'trigger': 'guide_finished', 'source': ['guiding_fatigue', 'guiding_mode1', 'guiding_mode2', 'guiding_mode3'], 'dest': 'waiting'},
             {'trigger': 'enter_standby', 'source': ['booting', 'baseline', 'waiting', 'engaged', 'guiding_fatigue', 'guiding_mode1', 'guiding_mode2', 'guiding_mode3', 'desk_idle', 'breathing_444'], 'dest': 'standby'},
             {'trigger': 'standby_done', 'source': 'standby', 'dest': 'waiting'},
@@ -110,7 +111,7 @@ class dot():
             self.is_here = True
             if self.ble.is_connected:
                 print("BLE device connected successfully.")
-                time.sleep(1)
+                # time.sleep(1)
                 print("light set to blue")
         
     def start_services(self):
@@ -151,6 +152,7 @@ class dot():
     def _mark_interaction(self):
         self.last_interaction_ts = time.time()
     
+    # 检测霍尔值
     def levitation(self,):
         print('start levitation monitor')
         self.hall.connect()
@@ -163,8 +165,8 @@ class dot():
                     if self.hall.hall_value[-1]>= 1600 and self.hall.hall_value[-1] <= 2200:
                         if self.state != 'standby' and self.state != 'breathing_444':
                             self.is_levitating = True
-                            self.hall.write_string('coil_flag=1')
-                            time.sleep(0.7)
+                            # self.hall.write_string('coil_flag=1')
+                            time.sleep(5) #这里改成sleep 5
                             self.hall.write_string('platform_flag*2')
                     elif self.hall.hall_value[-1] >= 350 and self.hall.hall_value[-1] <= 450:
                         self.is_levitating = False
@@ -338,7 +340,7 @@ class dot():
             
             if not self.is_levitating:
                 print('start mode monitoring')
-                time.sleep(20)
+                time.sleep(30)#sleep 30
                 if self.fsm.ppg_device.heartrate != 0:
                     self.need_fatigue()
                     return
@@ -393,14 +395,14 @@ class dot():
         self.ble.color_sync(200, 220, 255)  # soft white steady
         idle_start = time.time()
         while self.state == 'desk_idle' and (time.time() - idle_start) < 300 and not self.is_levitating and self.is_here:
-            # gentle pulse every 30s
+            # gentle pulse every 30s 振动一下 多个指令合并触发效果
             self.ble.shake_sync(3)
             time.sleep(0.5)
             self.ble.shake_sync(0)
             for _ in range(30):
                 if self.ble.gyroscope:
-                    gyro_val1 = self.ble.gyroscope[-1]
-                    gyro_val2 = self.ble.gyroscope[-2]
+                    gyro_val1 = self.ble.gyroscope[-1] #摇一摇--振动传感器  0/静置 1/轻微 2/中度 3/重度  取最近两次给判断容错
+                    gyro_val2 = self.ble.gyroscope[-2] #摇一摇--振动传感器
                     if gyro_val1 != 0 and gyro_val2 != 0:
                         self._mark_interaction()
                         self.idle_mode_running = False
@@ -412,12 +414,12 @@ class dot():
                             self.need_mode3()
                         else:
                             if self.state == 'desk_idle':
-                                self.idle_done()
+                                self.idle_waiting() #进入等待模式 5分钟内
                         return
                 if self.is_levitating or self.state != 'desk_idle' or not self.is_here:
                     self.idle_mode_running = False
                     if self.state == 'desk_idle':
-                        self.idle_done()
+                        self.idle_waiting() 
                     return
                 time.sleep(1)
         # after 5 minutes of stillness, fully stop outputs
@@ -425,7 +427,7 @@ class dot():
         self.idle_mode_running = False
         self._mark_interaction()
         if self.state == 'desk_idle':
-            self.idle_done()
+            self.idle_done() #5分钟后进入待机模式
 
     def _enter_desk_idle_mode(self, event=None):
         threading.Thread(target=self._desk_idle_mode, daemon=True).start()
