@@ -40,10 +40,33 @@ def setup_logging():
     sys.stdout = TeeOutput(log_file, sys.__stdout__)
     sys.stderr = TeeOutput(log_file, sys.__stderr__)
 
+def _get_ppg_saver():
+    """若 database 可用则创建连接池与 PPGDataSaver（仅保存当前最新一条），否则返回 None。"""
+    try:
+        from database.db_manager import DBManager
+        from database.connection_pool import ConnectionPool
+        from database.schema import init_tables
+        from database.sqlite_utils import SQLiteHelper
+        from database.ppg_saver import PPGDataSaver
+        from database.main import get_device_key
+        db_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ayuan_data.db")
+        manager = DBManager(db_path, get_device_key())
+        pool = ConnectionPool(manager)
+        conn = manager.get_connection()
+        init_tables(conn)
+        manager.close_connection(conn)
+        helper = SQLiteHelper(pool)
+        return PPGDataSaver(helper)
+    except Exception as e:
+        print(f"PPG SQLite 保存未启用: {e}")
+        return None
+
+
 class dot():
     def __init__(self, data_source='both'):
-        self.ble = BLE(device_name="demo3")
-        self.fsm = FSM(data_source=data_source, enable_visualization=True, viz_port=5000, ble_instance=self.ble)
+        ppg_saver = _get_ppg_saver()
+        self.ble = BLE(device_name="demo3", ppg_saver=ppg_saver)
+        self.fsm = FSM(data_source=data_source, enable_visualization=True, viz_port=5000, ble_instance=self.ble, radar_hr_saver=ppg_saver)
         self.recorder = DataRecorder(self.fsm)
         self.is_here = False
         self.le = True

@@ -113,17 +113,19 @@ VOLTAGE_SOC_TABLE = [
 class BLE():
     """BLE 数据读取器类"""
     
-    def __init__(self, device_name, max_buffer_size=120):
+    def __init__(self, device_name, max_buffer_size=120, ppg_saver=None):
         """
         初始化 BLE 数据读取器
         
         Args:
             device_name: 要连接的设备名称
             max_buffer_size: deque 最大缓冲区大小
+            ppg_saver: 可选，具有 save(hr, blood_oxygen) 方法的对象；若提供则每收到一帧 PPG 会异步保存当前最新到 SQLite（仅覆盖最新一条）
         """
         
         reset_bluetooth()
         self.device_name = device_name
+        self.ppg_saver = ppg_saver
         self.hr = deque(maxlen=max_buffer_size)  # 存储心率数据
         self.blood_oxygen = deque(maxlen=max_buffer_size)  # 存储血氧数据
         self.sdnn = deque(maxlen=max_buffer_size)  # 存储SDNN数据
@@ -186,6 +188,15 @@ class BLE():
                     else :
                         self.hr.append(valid_data[0])
                     self.blood_oxygen.append(valid_data[1])
+                    if self.ppg_saver is not None:
+                        try:
+                            threading.Thread(
+                                target=self.ppg_saver.savePPG,
+                                args=(self.hr[-1], self.blood_oxygen[-1]),
+                                daemon=True,
+                            ).start()
+                        except Exception:
+                            pass
                     self.sdnn.append(valid_data[2])
                     self.rri.extend(valid_data[3:6])
                     # self.voltage = self.calculate_percentage_lookup(valid_data[6] / 10)
