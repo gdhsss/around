@@ -1,14 +1,36 @@
-from fsm import FSM
-from ble import BLE
-from transitions import Machine, State
-import pygame
+import os
+import sys
 import threading
 import time
-import sys
-import os
-from datetime import datetime
-from hall import hall
+from datetime import datetime, timedelta
+
+import pygame
+from transitions import Machine, State
+
+from ble import BLE
 from data_recorder import DataRecorder
+from fsm import FSM
+from hall import hall
+
+
+def _seconds_until_next_run(hour=3, minute=0):
+    """返回距离下次执行时间（默认每天 03:00）的秒数。"""
+    now = datetime.now()
+    next_run = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if next_run <= now:
+        next_run += timedelta(days=1)
+    return (next_run - now).total_seconds()
+
+
+def _archive_loop():
+    """后台循环：每天到点执行前一天数据归档（CSV + 删历史 + VACUUM），并记录压缩时长。"""
+    while True:
+        time.sleep(_seconds_until_next_run(3, 0))
+        try:
+            from database.archive_job import archive_previous_day
+            archive_previous_day()
+        except Exception as e:
+            print(f"[archive_job] 定时归档异常: {e}")
 
 
 def setup_logging():
@@ -141,6 +163,7 @@ class dot():
         self.fsm.run()
         threading.Thread(target=self.levitation, daemon=True).start()
         threading.Thread(target=self.monitor_here, daemon=True).start()
+        threading.Thread(target=_archive_loop, daemon=True).start()
         # 设置444呼吸模式命令回调
         if self.fsm.visualizer:
             self.fsm.visualizer.special_mode_callback = self._handle_breathing_444_command
