@@ -1,8 +1,7 @@
 from contextlib import contextmanager
 from typing import Any, Iterable, List, Mapping, Optional, Sequence, Union
 
-from db_manager import DBManager
-
+from .db_manager import DBManager
 
 SqlParams = Union[Sequence[Any], Mapping[str, Any], None]
 

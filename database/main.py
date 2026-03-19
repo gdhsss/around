@@ -1,10 +1,12 @@
 import os
 import time
-from db_manager import DBManager
-from schema import init_tables
-from repo import AyuanRepo
-from sqlite_utils import SQLiteHelper
-from connection_pool import ConnectionPool
+
+from .connection_pool import ConnectionPool
+from .db_manager import DBManager
+from .repo import AyuanRepo
+from .schema import init_tables
+from .sqlite_utils import SQLiteHelper
+
 
 # 建议方案：从环境变量获取密钥，或者读取 /etc/machine-id (Linux 唯一设备码)
 # 这样每台设备的数据库密码都不一样，拔出 SD 卡换个机器就打不开
