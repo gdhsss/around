@@ -3,13 +3,33 @@ import pygame
 import sys
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from transitions import Machine, State
 
 from ble import BLE
 from data_recorder import DataRecorder
 from fsm import FSM
 from hall import hall
+
+
+def _seconds_until_next_run(hour=3, minute=0):
+    """返回距离下次执行时间（默认每天 03:00）的秒数。"""
+    now = datetime.now()
+    next_run = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if next_run <= now:
+        next_run += timedelta(days=1)
+    return (next_run - now).total_seconds()
+
+
+def _archive_loop():
+    """后台循环：每天到点执行前一天数据归档（CSV + 删历史 + VACUUM），并记录压缩时长。"""
+    while True:
+        time.sleep(_seconds_until_next_run(3, 0))
+        try:
+            from database.archive_job import archive_previous_day
+            archive_previous_day()
+        except Exception as e:
+            print(f"[archive_job] 定时归档异常: {e}")
 
 
 def setup_logging():
@@ -41,10 +61,35 @@ def setup_logging():
     sys.stdout = TeeOutput(log_file, sys.__stdout__)
     sys.stderr = TeeOutput(log_file, sys.__stderr__)
 
+
+def _get_ppg_saver():
+    """若 database 可用则创建连接池与 PPGDataSaver（仅保存当前最新一条），否则返回 None。"""
+    try:
+        from database.db_manager import DBManager
+        from database.connection_pool import ConnectionPool
+        from database.schema import init_tables
+        from database.sqlite_utils import SQLiteHelper
+        from database.ppg_saver import PPGDataSaver
+        from database.main import get_device_key
+        db_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ayuan_data.db")
+        manager = DBManager(db_path, get_device_key())
+        pool = ConnectionPool(manager)
+        conn = manager.get_connection()
+        init_tables(conn)
+        manager.close_connection(conn)
+        helper = SQLiteHelper(pool)
+        return PPGDataSaver(helper)
+    except Exception as e:
+        print(f"PPG SQLite 保存未启用: {e}")
+        return None
+
+
 class dot():
     def __init__(self, data_source='both'):
-        self.ble = BLE(device_name="demo3")
-        self.fsm = FSM(data_source=data_source, enable_visualization=True, viz_port=5000, ble_instance=self.ble)
+        ppg_saver = _get_ppg_saver()
+        self.ble = BLE(device_name="demo3", ppg_saver=ppg_saver)
+        self.fsm = FSM(data_source=data_source, enable_visualization=True, viz_port=5000, ble_instance=self.ble,
+                       radar_hr_saver=ppg_saver)
         self.recorder = DataRecorder(self.fsm)
         self.is_here = False
         self.le = True
@@ -119,6 +164,7 @@ class dot():
         self.fsm.run()
         threading.Thread(target=self.levitation, daemon=True).start()
         threading.Thread(target=self.monitor_here, daemon=True).start()
+        threading.Thread(target=_archive_loop, daemon=True).start()
         # 设置444呼吸模式命令回调
         if self.fsm.visualizer:
             self.fsm.visualizer.special_mode_callback = self._handle_breathing_444_command
