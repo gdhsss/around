@@ -7,11 +7,12 @@ from HRVcalculate import HRVcalculate
 # from emotion_dete import EmotionDetector
 
 class MicRadar:
-    def __init__(self, port="COM14", baudrate=115200, window_size=40):
+    def __init__(self, port="COM14", baudrate=115200, window_size=40, radar_hr_saver=None):
         self.port = port
         self.baudrate = baudrate
         self.buffer = bytearray()
-        self.is_reading = False 
+        self.is_reading = False
+        self.radar_hr_saver = radar_hr_saver  # 可选，具有 saveMicRadar(hr) 的对象，用于保存当前最新心率到 SQLite
 
         self.window_size = window_size
         self.rri_mat = None
@@ -162,6 +163,15 @@ class MicRadar:
                 if hr != 0:
                     self.heart_rate.append(hr)
                     self._last_hr_time = time.time()  # track latest valid HR for presence detection
+                    if self.radar_hr_saver is not None:
+                        try:
+                            threading.Thread(
+                                target=self.radar_hr_saver.saveMicRadar,
+                                args=(hr,),
+                                daemon=True,
+                            ).start()
+                        except Exception:
+                            pass
                     print(f"HR_Rad: {hr} BPM")
             # elif (ctrl, cmd) == (0x85, 0x05):
             #     # 心率波形：payload[5] 五个字节

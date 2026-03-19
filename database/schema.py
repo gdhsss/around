@@ -44,4 +44,23 @@ def init_tables(conn):
     );
     """)
 
+    # 4. 设备 PPG 数据表（心率、血氧，时间格式 yyyyMMddHHmmss 存为 14 位整数）
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS device_ppg_data (
+        id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+        hr TEXT,
+        blood_oxygen TEXT,
+        time INTEGER
+    );
+    """)
+
+    # 5. 设备 MicRadar 心率表（仅保存当前最新一条，time 格式 yyyyMMddHHmmss）
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS device_mic_radar_data (
+        id INTEGER NOT NULL PRIMARY KEY,
+        hr TEXT,
+        time INTEGER
+    );
+    """)
+
     conn.commit()

@@ -10,15 +10,17 @@ from data_recorder import DataRecorder
 from ble import BLE
 
 class FSM():
-    def __init__(self, data_source='radar', enable_visualization=True, viz_port=5000, ble_instance=None):
+    def __init__(self, data_source='radar', enable_visualization=True, viz_port=5000, ble_instance=None, radar_hr_saver=None):
         """
         初始化FSM状态机
         data_source: 'radar', 'ppg', 或 'both' (同时使用两种数据源)
         enable_visualization: 是否启用可视化
         viz_port: 可视化服务端口
         ble_instance: 外部传入的BLE实例
+        radar_hr_saver: 可选，具有 saveMicRadar(hr) 的对象，用于将 MicRadar 心率保存到 SQLite
         """
         self.data_source = data_source
+        self.radar_hr_saver = radar_hr_saver
         self.enable_visualization = enable_visualization
         self.viz_port = viz_port
         self.state = None
@@ -68,9 +70,9 @@ class FSM():
         self.arousal_score = None
         self.valence_score = None
         
-        # 根据数据源初始化相应的设备
+        # 根据数据源初始化相应的设备（radar_hr_saver 用于将 MicRadar 心率写入 SQLite）
         if data_source in ['radar', 'both']:
-            self.radar = MicRadar(port ='/dev/ttyS3',window_size=20)
+            self.radar = MicRadar(port='/dev/ttyS3', window_size=20, radar_hr_saver=self.radar_hr_saver)
         else:
             self.radar = None
             
