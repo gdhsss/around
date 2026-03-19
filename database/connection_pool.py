@@ -1,7 +1,7 @@
 from queue import Empty, Full, Queue
 from threading import Lock
 
-from .db_manager import DBManager
+from db_manager import DBManager
 
 
 class ConnectionPool:
