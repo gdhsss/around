@@ -1,36 +1,15 @@
 import os
+import pygame
 import sys
 import threading
 import time
-from datetime import datetime, timedelta
-
-import pygame
+from datetime import datetime
 from transitions import Machine, State
 
 from ble import BLE
 from data_recorder import DataRecorder
 from fsm import FSM
 from hall import hall
-
-
-def _seconds_until_next_run(hour=3, minute=0):
-    """返回距离下次执行时间（默认每天 03:00）的秒数。"""
-    now = datetime.now()
-    next_run = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-    if next_run <= now:
-        next_run += timedelta(days=1)
-    return (next_run - now).total_seconds()
-
-
-def _archive_loop():
-    """后台循环：每天到点执行前一天数据归档（CSV + 删历史 + VACUUM），并记录压缩时长。"""
-    while True:
-        time.sleep(_seconds_until_next_run(3, 0))
-        try:
-            from database.archive_job import archive_previous_day
-            archive_previous_day()
-        except Exception as e:
-            print(f"[archive_job] 定时归档异常: {e}")
 
 
 def setup_logging():
@@ -62,33 +41,10 @@ def setup_logging():
     sys.stdout = TeeOutput(log_file, sys.__stdout__)
     sys.stderr = TeeOutput(log_file, sys.__stderr__)
 
-def _get_ppg_saver():
-    """若 database 可用则创建连接池与 PPGDataSaver（仅保存当前最新一条），否则返回 None。"""
-    try:
-        from database.db_manager import DBManager
-        from database.connection_pool import ConnectionPool
-        from database.schema import init_tables
-        from database.sqlite_utils import SQLiteHelper
-        from database.ppg_saver import PPGDataSaver
-        from database.main import get_device_key
-        db_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ayuan_data.db")
-        manager = DBManager(db_path, get_device_key())
-        pool = ConnectionPool(manager)
-        conn = manager.get_connection()
-        init_tables(conn)
-        manager.close_connection(conn)
-        helper = SQLiteHelper(pool)
-        return PPGDataSaver(helper)
-    except Exception as e:
-        print(f"PPG SQLite 保存未启用: {e}")
-        return None
-
-
 class dot():
     def __init__(self, data_source='both'):
-        ppg_saver = _get_ppg_saver()
-        self.ble = BLE(device_name="demo260206", ppg_saver=ppg_saver)
-        self.fsm = FSM(data_source=data_source, enable_visualization=True, viz_port=5000, ble_instance=self.ble, radar_hr_saver=ppg_saver)
+        self.ble = BLE(device_name="demo3")
+        self.fsm = FSM(data_source=data_source, enable_visualization=True, viz_port=5000, ble_instance=self.ble)
         self.recorder = DataRecorder(self.fsm)
         self.is_here = False
         self.le = True
@@ -96,7 +52,7 @@ class dot():
         self.last_interaction_ts = time.time()
         self.idle_mode_running = False
         self.hall = hall(port='/dev/ttyUSB0')
-        
+
         pygame.mixer.init()
 
         states = [
@@ -112,7 +68,7 @@ class dot():
             State(name='standby', on_enter=['_enter_standby']),
             State(name='breathing_444', on_enter=['_enter_breathing_444'], on_exit=['stop_interaction']),
         ]
-   
+
         transitions = [
             {'trigger': 'start', 'source': 'booting', 'dest': 'baseline'},
             {'trigger': 'baseline_done', 'source': 'baseline', 'dest': 'waiting'},
@@ -124,7 +80,7 @@ class dot():
             {'trigger': 'need_mode3', 'source': ['engaged', 'desk_idle'], 'dest': 'guiding_mode3'},
             {'trigger': 'enter_idle', 'source': ['guiding_mode1', 'guiding_mode2', 'guiding_mode3', 'engaged'], 'dest': 'desk_idle'},
             {'trigger': 'idle_done', 'source': 'desk_idle', 'dest': 'standby'},
-             {'trigger': 'idle_waiting', 'source': 'desk_idle', 'dest': 'waiting'}, #空闲-->等待
+            {'trigger': 'idle_waiting', 'source': 'desk_idle', 'dest': 'waiting'},  # 空闲-->等待
             {'trigger': 'guide_finished', 'source': ['guiding_fatigue', 'guiding_mode1', 'guiding_mode2', 'guiding_mode3'], 'dest': 'waiting'},
             {'trigger': 'enter_standby', 'source': ['booting', 'baseline', 'waiting', 'engaged', 'guiding_fatigue', 'guiding_mode1', 'guiding_mode2', 'guiding_mode3', 'desk_idle', 'breathing_444'], 'dest': 'standby'},
             {'trigger': 'standby_done', 'source': 'standby', 'dest': 'waiting'},
@@ -158,19 +114,18 @@ class dot():
                 print("BLE device connected successfully.")
                 # time.sleep(1)
                 print("light set to blue")
-        
+
     def start_services(self):
         self.fsm.run()
         threading.Thread(target=self.levitation, daemon=True).start()
         threading.Thread(target=self.monitor_here, daemon=True).start()
-        threading.Thread(target=_archive_loop, daemon=True).start()
         # 设置444呼吸模式命令回调
         if self.fsm.visualizer:
             self.fsm.visualizer.special_mode_callback = self._handle_breathing_444_command
         # 启动444呼吸模式命令监控线程（用于轮询检查）
         threading.Thread(target=self._monitor_breathing_444_commands, daemon=True).start()
         print("started reading data")
-           
+
     def monitor_here(self,):
         print('start monitor here')
         last_presence = None
@@ -197,7 +152,7 @@ class dot():
 
     def _mark_interaction(self):
         self.last_interaction_ts = time.time()
-    
+
     # 检测霍尔值
     def levitation(self,):
         print('start levitation monitor')
@@ -208,17 +163,16 @@ class dot():
             if self.le == True:
                 if self.hall.hall_value:
                     # print(f'Read hall:{self.hall.hall_value[-1]}')
-                    if self.hall.hall_value[-1]>= 1000 and self.hall.hall_value[-1] <= 2000:
+                    if self.hall.hall_value[-1] >= 1600 and self.hall.hall_value[-1] <= 2200:
                         if self.state != 'standby' and self.state != 'breathing_444':
                             self.is_levitating = True
                             # self.hall.write_string('coil_flag=1')
                             time.sleep(5) #这里改成sleep 5
                             self.hall.write_string('platform_flag*2')
-                    elif self.hall.hall_value[-1] >= 0 and self.hall.hall_value[-1] <= 10:
-                        if self.is_levitating == True:
-                            self.hall.write_string('platform_flag*0')
+                    elif self.hall.hall_value[-1] >= 350 and self.hall.hall_value[-1] <= 450:
                         self.is_levitating = False
-                    elif self.hall.hall_value[-1] >= 2200 and self.hall.hall_value[-1] <= 2700:
+                        self.hall.write_string('platform_flag*0')
+                    elif self.hall.hall_value[-1] >= 2250 and self.hall.hall_value[-1] <= 2400:
                         self.is_levitating = True
                     elif self.hall.hall_value[-1]>= 2700 and self.hall.hall_value[-1] <= 3100:
                         if self.state != 'standby':
@@ -245,7 +199,7 @@ class dot():
             time.sleep(0.5)
         self.ble.shake_sync(0)
         self._mark_interaction()
-        
+
         # Only transition if we are still in the correct state
         if self.state == 'guiding_mode1':
             if not self.is_levitating:
@@ -289,7 +243,7 @@ class dot():
         self.ble.shake_sync(0)
         time.sleep(0.5)
         # s=1 由 on_exit 的 stop_interaction 处理
-        
+
         if self.state == 'guiding_fatigue':
             self.guide_finished()
 
@@ -306,7 +260,7 @@ class dot():
 
     def music(self, sound_file, max_duration=None, loops=0):
         """播放音频文件并等待播放完成
-        
+
         Args:
             sound_file: 音频文件路径
             max_duration: 最大播放时长（秒），None表示播放完整音频
@@ -314,7 +268,7 @@ class dot():
         """
         pygame.mixer.music.load(sound_file)
         pygame.mixer.music.play(loops=loops)
-        
+
         start_time = time.time()
         # 等待音频播放完成，同时检查is_here状态和播放时长
         while pygame.mixer.music.get_busy():
@@ -359,7 +313,8 @@ class dot():
         time.sleep(3)
         self.hall.write_string('platform_flag*0')
         self.wait_to_accumulate()
-
+        self.hall.write_string('coil_flag=1')
+        time.sleep(0.7)
         self.hall.write_string('platform_flag*2')
         self.ble.color_sync(100, 100, 100)
         self.baseline_done()
@@ -383,7 +338,7 @@ class dot():
         time.sleep(0.5)
         self.ble.message_sync('s=0')
         while self.state == 'engaged':
-            
+
             if not self.is_levitating:
                 print('start mode monitoring')
                 time.sleep(30)#sleep 30
@@ -413,9 +368,9 @@ class dot():
                             return
                         if idle_elapsed <= 10:
                             time.sleep(1)
-                            continue  
-                    else :
-                        time.sleep(0.5)   
+                            continue
+                    else:
+                        time.sleep(0.5)
                 self.ble.color_sync(78, 58, 158)
             # if time.time() - start > 2700:
             #     print('usr works too much time')
@@ -465,7 +420,7 @@ class dot():
                 if self.is_levitating or self.state != 'desk_idle' or not self.is_here:
                     self.idle_mode_running = False
                     if self.state == 'desk_idle':
-                        self.idle_waiting() 
+                        self.idle_waiting()
                     return
                 time.sleep(1)
         # after 5 minutes of stillness, fully stop outputs
@@ -485,13 +440,13 @@ class dot():
         duration = 12.0
         start = time.time()
         self.ble.mode_sync(4)  # orange fast flow
-        time.sleep(0.5) 
+        time.sleep(0.5)
         self.ble.shake_sync(3)
         while not self.is_levitating and (time.time() - start) < duration and self.state == 'guiding_mode3':
             time.sleep(0.25)
         self.ble.shake_sync(0)
         self._mark_interaction()
-        
+
         if self.state == 'guiding_mode3':
             if not self.is_levitating:
                 self.enter_idle()
@@ -558,7 +513,7 @@ class dot():
             except Exception as e:
                 print(f'[444呼吸模式] Error in command monitor: {e}')
             time.sleep(0.5)
-        
+
     def main(self,):
         self.start_services()
         self.start()
