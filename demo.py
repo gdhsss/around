@@ -42,7 +42,7 @@ def setup_logging():
 
 class dot():
     def __init__(self, data_source='both'):
-        self.ble = BLE(device_name="demo3")
+        self.ble = BLE(device_name="demo260206")
         self.fsm = FSM(data_source=data_source, enable_visualization=True, viz_port=5000, ble_instance=self.ble)
         self.recorder = DataRecorder(self.fsm)
         self.is_here = False
@@ -160,16 +160,15 @@ class dot():
             if self.le == True:
                 if self.hall.hall_value:
                     # print(f'Read hall:{self.hall.hall_value[-1]}')
-                    if self.hall.hall_value[-1]>= 1600 and self.hall.hall_value[-1] <= 2200:
+                    if self.hall.hall_value[-1]>= 1000 and self.hall.hall_value[-1] <= 2000:
                         if self.state != 'standby' and self.state != 'breathing_444':
                             self.is_levitating = True
-                            self.hall.write_string('coil_flag=1')
-                            time.sleep(0.7)
                             self.hall.write_string('platform_flag*2')
-                    elif self.hall.hall_value[-1] >= 350 and self.hall.hall_value[-1] <= 450:
+                    elif self.hall.hall_value[-1] >= 0 and self.hall.hall_value[-1] <= 10:
+                        if self.is_levitating == True:
+                            self.hall.write_string('platform_flag*0')
                         self.is_levitating = False
-                        self.hall.write_string('platform_flag*0')
-                    elif self.hall.hall_value[-1] >= 2250 and self.hall.hall_value[-1] <= 2400:
+                    elif self.hall.hall_value[-1] >= 2200 and self.hall.hall_value[-1] <= 2700:
                         self.is_levitating = True
                     elif self.hall.hall_value[-1]>= 2700 and self.hall.hall_value[-1] <= 3100:
                         if self.state != 'standby':
@@ -310,8 +309,7 @@ class dot():
         time.sleep(3)
         self.hall.write_string('platform_flag*0')
         self.wait_to_accumulate()
-        self.hall.write_string('coil_flag=1')
-        time.sleep(0.7)
+
         self.hall.write_string('platform_flag*2')
         self.ble.color_sync(100, 100, 100)
         self.baseline_done()
