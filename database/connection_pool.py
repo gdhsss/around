@@ -21,35 +21,26 @@ class ConnectionPool:
     - 如果在多线程环境下共用连接，请确保 SQLite 编译为线程安全模式
     """
 
-    def __init__(self, db_manager: DBManager, max_size: int = 5) -> None:
+    def __init__(self, db_manager: DBManager, max_size: int = 20) -> None:
         self._db = db_manager
+        # 注意：这里保留 max_size 参数以兼容旧构造函数，但为了彻底避免 SQLite
+        # “跨线程使用同一连接对象”的问题，我们不再复用连接。
         self._pool: "Queue[object]" = Queue(maxsize=max_size)
         self._lock = Lock()
 
     def get_connection(self):
         """
-        从池中获取一个连接；若池为空则创建新连接。
+        每次返回新连接，避免连接对象在不同线程间被复用。
         """
-        try:
-            conn = self._pool.get_nowait()
-            return conn
-        except Empty:
-            # 创建新的加密连接
-            return self._db.get_connection()
+        return self._db.get_connection()
 
     def close_connection(self, conn) -> None:
         """
-        将连接放回池中；若池已满则真正关闭连接。
+        关闭连接，不做池化复用，避免跨线程 SQLite 约束触发。
         """
         if conn is None:
             return
-
-        with self._lock:
-            try:
-                self._pool.put_nowait(conn)
-            except Full:
-                # 池子放不下，就直接关闭
-                self._db.close_connection(conn)
+        self._db.close_connection(conn)
 
 
 __all__ = ["ConnectionPool"]

@@ -71,7 +71,8 @@ def _get_ppg_saver():
         from database.sqlite_utils import SQLiteHelper
         from database.ppg_saver import PPGDataSaver
         from database.main import get_device_key
-        db_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ayuan_data.db")
+        db_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "./database/around_local.db")
+        print(f"[demo] 使用数据库 {db_path}")
         manager = DBManager(db_path, get_device_key())
         pool = ConnectionPool(manager)
         conn = manager.get_connection()
