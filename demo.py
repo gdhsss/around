@@ -1,6 +1,4 @@
 import os
-import io
-import logging
 import pygame
 import sys
 import threading
@@ -35,63 +33,33 @@ def _archive_loop():
 
 
 def setup_logging():
-    """将 stdout/stderr 统一转为标准 logging 输出，并同时写入控制台与 `demo.log`。"""
+    """将所有标准输出和标准错误重定向到 demo.log 文件，同时保留控制台输出，便于后续查找报错。"""
     log_dir = os.path.dirname(os.path.abspath(__file__))
     log_path = os.path.join(log_dir, 'demo.log')
-    os.makedirs(log_dir, exist_ok=True)
+    log_file = open(log_path, 'a', encoding='utf-8')
 
-    root_logger = logging.getLogger()
-    root_logger.setLevel(logging.INFO)
-    for h in list(root_logger.handlers):
-        root_logger.removeHandler(h)
+    log_file.write(f"\n{'='*60}\n=== 会话开始 {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} ===\n{'='*60}\n")
+    log_file.flush()
 
-    formatter = logging.Formatter(
-        fmt="%(asctime)s %(levelname)s [%(name)s] [%(threadName)s] %(message)s",
-        datefmt="%Y-%m-%d %H:%M:%S",
-    )
+    class TeeOutput:
+        """将输出同时写入文件和控制台"""
 
-    stream_handler = logging.StreamHandler(sys.__stdout__)
-    stream_handler.setFormatter(formatter)
+        def __init__(self, file_obj, stream):
+            self.file = file_obj
+            self.stream = stream
 
-    file_handler = logging.FileHandler(log_path, mode="a", encoding="utf-8")
-    file_handler.setFormatter(formatter)
+        def write(self, data):
+            self.file.write(data)
+            if '\n' in data or '\r' in data:
+                self.file.flush()
+            self.stream.write(data)
 
-    root_logger.addHandler(stream_handler)
-    root_logger.addHandler(file_handler)
+        def flush(self):
+            self.file.flush()
+            self.stream.flush()
 
-    root_logger.info("============================================================")
-    root_logger.info("=== 会话开始 %s ===", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
-    root_logger.info("============================================================")
-
-    class LogStream(io.TextIOBase):
-        """把 print 的 stdout/stderr 逐行转成 logging 输出。"""
-
-        def __init__(self, level: int):
-            super().__init__()
-            self._level = level
-            self._buffer = ""
-
-        def write(self, s: str) -> int:
-            if s is None:
-                return 0
-            s = str(s)
-            self._buffer += s
-
-            # stdout/stderr 一次写入可能不是完整一行，因此按换行切片输出。
-            while "\n" in self._buffer:
-                line, self._buffer = self._buffer.split("\n", 1)
-                line = line.rstrip("\r")
-                if line.strip():
-                    root_logger.log(self._level, line)
-            return len(s)
-
-        def flush(self) -> None:
-            if self._buffer.strip():
-                root_logger.log(self._level, self._buffer.strip())
-                self._buffer = ""
-
-    sys.stdout = LogStream(logging.INFO)
-    sys.stderr = LogStream(logging.ERROR)
+    sys.stdout = TeeOutput(log_file, sys.__stdout__)
+    sys.stderr = TeeOutput(log_file, sys.__stderr__)
 
 
 def _get_ppg_saver():
