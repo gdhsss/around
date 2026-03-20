@@ -5,10 +5,17 @@ import os
 import time
 from datetime import datetime, timedelta
 
-from connection_pool import ConnectionPool
-from db_manager import DBManager
-from main import get_device_key
-from sqlite_utils import SQLiteHelper
+try:
+    # 当以包方式导入（如 demo.py: from database.archive_job import ...）
+    from .connection_pool import ConnectionPool
+    from .db_manager import DBManager
+    from .main import get_device_key
+    from .sqlite_utils import SQLiteHelper
+except ImportError:  # 允许直接运行该文件
+    from connection_pool import ConnectionPool
+    from db_manager import DBManager
+    from main import get_device_key
+    from sqlite_utils import SQLiteHelper
 
 
 def _get_db_path() -> str:

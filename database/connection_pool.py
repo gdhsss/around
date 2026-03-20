@@ -1,7 +1,11 @@
 from queue import Empty, Full, Queue
 from threading import Lock
 
-from db_manager import DBManager
+try:
+    # 当以包方式导入（如 demo.py: from database.connection_pool import ...）
+    from .db_manager import DBManager
+except ImportError:  # 允许直接运行该文件
+    from db_manager import DBManager
 
 
 class ConnectionPool:

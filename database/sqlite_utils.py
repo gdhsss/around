@@ -1,7 +1,11 @@
 from contextlib import contextmanager
 from typing import Any, Iterable, List, Mapping, Optional, Sequence, Union
 
-from db_manager import DBManager
+try:
+    # 当以包方式导入（如 demo.py: from database.sqlite_utils import ...）
+    from .db_manager import DBManager
+except ImportError:  # 允许直接运行该文件
+    from db_manager import DBManager
 
 
 SqlParams = Union[Sequence[Any], Mapping[str, Any], None]
