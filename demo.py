@@ -346,9 +346,9 @@ class dot():
         self.stop_interaction()  # 已包含 s=1 省电状态
         self.hall.write_string('platform_flag*0')
         while self.state == 'standby':
-            if not self.is_levitating:
-                while not self.ble.is_connected:
-                    time.sleep(0.5)
+            if self.is_levitating:
+                # while not self.ble.is_connected:
+                time.sleep(0.5)
                 self.ble.message_sync('s=0')  # 退出待机时进入非省电状态
                 print('standby_done')
                 time.sleep(0.5)  # 给一个短暂的过渡时间，确保 standby 完全结束后再进入下一个状态
