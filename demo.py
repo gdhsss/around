@@ -10,6 +10,7 @@ from ble import BLE
 from data_recorder import DataRecorder
 from fsm import FSM
 from hall import hall
+from rknn_inference import RKNNEmotionClassifier
 
 
 def _seconds_until_next_run(hour=3, minute=0):
@@ -97,6 +98,7 @@ class dot():
         self.is_levitating = False
         self.last_interaction_ts = time.time()
         self.idle_mode_running = False
+        self.emotion_classifier = None
         self.hall = hall(port='/dev/ttyUSB0')
 
         pygame.mixer.init()
@@ -283,7 +285,13 @@ class dot():
         self.ble.mode_sync(1)
         time.sleep(0.5)
         self.ble.shake_sync(4)
-        self.music('breath3.WAV', max_duration=180, loops=5)
+        self.music(
+            'breath3.WAV',
+            max_duration=180,
+            loops=5,
+            tick_callback=self.print_current_emotion,
+            tick_interval=5.0,
+        )
         print("breath guide finished")
         self.ble.mode_sync(3)
         time.sleep(0.5)
@@ -293,6 +301,24 @@ class dot():
 
         if self.state == 'guiding_fatigue':
             self.guide_finished()
+
+    def print_current_emotion(self, required_rr_count=60):
+        rr_snapshot = list(self.ble.rri)
+        if len(rr_snapshot) < required_rr_count:
+            print(f"[emotion] RR not enough: {len(rr_snapshot)}/{required_rr_count}")
+            return None
+
+        if self.emotion_classifier is None:
+            self.emotion_classifier = RKNNEmotionClassifier()
+
+        result = self.emotion_classifier.infer_from_rr_intervals(
+            rr_snapshot,
+            required_rr_count=required_rr_count,
+        )
+        emotion = int(result['pred_idx'])
+        print(f"[emotion] {emotion}")
+        return emotion
+
 
     def stop_interaction(self,):
         time.sleep(1)
@@ -305,18 +331,21 @@ class dot():
         time.sleep(0.5)
         self.ble.message_sync('s=1')  # 进入省电状态
 
-    def music(self, sound_file, max_duration=None, loops=0):
+    def music(self, sound_file, max_duration=None, loops=0, tick_callback=None, tick_interval=None):
         """播放音频文件并等待播放完成
 
         Args:
             sound_file: 音频文件路径
             max_duration: 最大播放时长（秒），None表示播放完整音频
             loops: 循环播放次数，0表示播放1次，1表示播放2次（原始+重复1次），以此类推
+            tick_callback: 播放期间定时执行的回调
+            tick_interval: 回调执行间隔（秒）
         """
         pygame.mixer.music.load(sound_file)
         pygame.mixer.music.play(loops=loops)
 
         start_time = time.time()
+        last_tick_time = start_time
         # 等待音频播放完成，同时检查is_here状态和播放时长
         while pygame.mixer.music.get_busy():
             if self.is_levitating:
@@ -327,6 +356,9 @@ class dot():
                 print(f"Reached max duration {max_duration}s, stopping music")
                 pygame.mixer.music.stop()
                 break
+            elif tick_callback and tick_interval and (time.time() - last_tick_time >= tick_interval):
+                tick_callback()
+                last_tick_time = time.time()
             # self.ble.message_sync('E=1')
             time.sleep(0.1)
 
