@@ -391,7 +391,7 @@ class dot():
         time.sleep(3)
         self.hall.write_string('platform_flag*0')
         self.wait_to_accumulate()
-        self.hall.write_string('coil_flag=1')
+        # self.hall.write_string('coil_flag=1')
         time.sleep(0.7)
         self.hall.write_string('platform_flag*2')
         self.ble.color_sync(100, 100, 100)

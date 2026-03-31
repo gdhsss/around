@@ -20,6 +20,7 @@ Flask==3.0.3
 flask-socketio==5.3.6
 fonttools==4.57.0
 future==1.0.0
+rknn-toolkit-lite2==2.3.0
 # h5py @ file:///croot/h5py_1715094734337/work
 idna==3.11
 importlib_metadata==8.5.0
