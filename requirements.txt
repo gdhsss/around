@@ -21,6 +21,10 @@ flask-socketio==5.3.6
 fonttools==4.57.0
 future==1.0.0
 rknn-toolkit-lite2==2.3.0
+# git clone --depth 1 --branch v2.3.2 https://github.com/airockchip/rknn-toolkit2.git 安装底层rknn
+# cd rknn-toolkit2/rknpu2/runtime/Linux/librknn_api/aarch64
+# sudo cp librknnrt.so /usr/lib/
+# sudo ldconfig
 # h5py @ file:///croot/h5py_1715094734337/work
 idna==3.11
 importlib_metadata==8.5.0
