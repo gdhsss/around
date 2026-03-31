@@ -198,7 +198,8 @@ class BLE():
                         except Exception:
                             pass
                     self.sdnn.append(valid_data[2])
-                    self.rri.extend(valid_data[3:6])
+                    rr_values = [rr for rr in valid_data[3:6] if rr > 0]
+                    self.rri.extend(rr_values)
                     # self.voltage = self.calculate_percentage_lookup(valid_data[6] / 10)
                     self.gyroscope.append(valid_data[6])  # 低4位为shake
                     # self.touch.append((valid_data[7]) & 0x0F)  # 高4位为touch
