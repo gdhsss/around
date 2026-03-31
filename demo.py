@@ -7,7 +7,6 @@ from datetime import datetime, timedelta
 from transitions import Machine, State
 
 from ble import BLE
-from data_recorder import DataRecorder
 from fsm import FSM
 from hall import hall
 from rknn_inference import RKNNEmotionClassifier
@@ -92,7 +91,6 @@ class dot():
         self.ble = BLE(device_name="demo260206", ppg_saver=ppg_saver)
         self.fsm = FSM(data_source=data_source, enable_visualization=True, viz_port=5000, ble_instance=self.ble,
                        radar_hr_saver=ppg_saver)
-        self.recorder = DataRecorder(self.fsm)
         self.is_here = False
         self.le = True
         self.is_levitating = False
@@ -212,18 +210,19 @@ class dot():
             if self.le == True:
                 if self.hall.hall_value:
                     # print(f'Read hall:{self.hall.hall_value[-1]}')
-                    if self.hall.hall_value[-1] >= 1600 and self.hall.hall_value[-1] <= 2200:
+                    if self.hall.hall_value[-1] >= 1600 and self.hall.hall_value[-1] <= 2450:
                         if self.state != 'standby' and self.state != 'breathing_444':
                             self.is_levitating = True
                             # self.hall.write_string('coil_flag=1')
                             time.sleep(5) #这里改成sleep 5
                             self.hall.write_string('platform_flag*2')
-                    elif self.hall.hall_value[-1] >= 350 and self.hall.hall_value[-1] <= 450:
+                    elif self.hall.hall_value[-1] >= 0 and self.hall.hall_value[-1] <= 100:
+                        if self.is_levitating== True:
+                            self.hall.write_string('platform_flag*0')
                         self.is_levitating = False
-                        self.hall.write_string('platform_flag*0')
-                    elif self.hall.hall_value[-1] >= 2250 and self.hall.hall_value[-1] <= 2400:
+                    elif self.hall.hall_value[-1] >= 2450 and self.hall.hall_value[-1] <= 2600:
                         self.is_levitating = True
-                    elif self.hall.hall_value[-1]>= 2700 and self.hall.hall_value[-1] <= 3100:
+                    elif self.hall.hall_value[-1]>= 2800 and self.hall.hall_value[-1] <= 3100:
                         if self.state != 'standby':
                             self.enter_standby()
 

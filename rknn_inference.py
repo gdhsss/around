@@ -6,6 +6,7 @@ import numpy as np
 
 try:
     from rknnlite.api import RKNNLite
+    #pip install rknn-toolkit-lite2==2.3.0
 except ImportError:
     RKNNLite = None
 

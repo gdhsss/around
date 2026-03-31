@@ -6,7 +6,6 @@ import os
 from datetime import datetime
 from data_visualizer import DataVisualizer
 from collections import deque
-from data_recorder import DataRecorder
 from ble import BLE
 
 class FSM():
@@ -24,7 +23,7 @@ class FSM():
         self.enable_visualization = enable_visualization
         self.viz_port = viz_port
         self.state = None
-        self.recorder = DataRecorder(self)
+
         
         self.data = {
             'HF' : deque(maxlen=240),
@@ -132,11 +131,6 @@ class FSM():
             if viz_data:
                 self.visualizer.update_data(viz_data)
 
-    def emotion_monitor(self,):
-        time.sleep(60)
-        while 1:
-            self.arousal_score, self.valence_score = self.recorder.record()
-
     def run(self):
         """启动FSM主循环 - 支持多数据源"""
         print(f"[INFO] 启动FSM... 数据源: {self.data_source}")
@@ -154,11 +148,6 @@ class FSM():
         t_state = threading.Thread(target=self.state_monitor, daemon=True)
         t_state.start()
 
-        emotion_recorder = threading.Thread(
-            target=self.emotion_monitor,
-            daemon=True,
-        )
-        emotion_recorder.start()
         
         print("[INFO] 所有线程已启动，FSM运行中...")
 
@@ -207,7 +196,7 @@ if __name__ == "__main__":
         ble_instance = ble_instance
     )
     fsm_instance.run()
-    recorder = DataRecorder(fsm_instance)
+
     time.sleep(60)  # 等待FSM完全启动
     while True:
         recorder.record()
