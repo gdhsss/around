@@ -26,7 +26,7 @@ class hall():
         payload = data + "\n"
         written = self.ser.write(payload.encode("utf-8"))
         self.ser.flush()
-        print(f"Wrote {written} bytes to {self.port}: {repr(payload)}")
+        # print(f"Wrote {written} bytes to {self.port}: {repr(payload)}")
 
 
 
@@ -71,13 +71,13 @@ class hall():
         print("Stopped reading and closed serial port.")
 
 if __name__ == "__main__":
-    hall_sensor = hall('/dev/ttyS7')
+    hall_sensor = hall('/dev/ttyUSB0')
     hall_sensor.connect()
     
     # Start reading only if connection was successful
     if hall_sensor.ser:
         hall_sensor.start_continuous_reading()
-        hall_sensor.write_string('platform_flag*2')
+        hall_sensor.write_string('platform_flag*0')
         
         # Keep the main thread alive to see the output
         # Stop after 10 seconds for this example

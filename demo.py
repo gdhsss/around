@@ -210,18 +210,18 @@ class dot():
             if self.le == True:
                 if self.hall.hall_value:
                     # print(f'Read hall:{self.hall.hall_value[-1]}')
-                    if self.hall.hall_value[-1] >= 1600 and self.hall.hall_value[-1] <= 2200:
+                    if self.hall.hall_value[-1] >= 1600 and self.hall.hall_value[-1] <= 2450:
                         if self.state != 'standby' and self.state != 'breathing_444':
                             self.is_levitating = True
                             # self.hall.write_string('coil_flag=1')
                             time.sleep(5) #这里改成sleep 5
                             self.hall.write_string('platform_flag*2')
-                    elif self.hall.hall_value[-1] >= 350 and self.hall.hall_value[-1] <= 450:
+                    elif self.hall.hall_value[-1] >= 0 and self.hall.hall_value[-1] <= 100:
                         self.is_levitating = False
                         self.hall.write_string('platform_flag*0')
-                    elif self.hall.hall_value[-1] >= 2250 and self.hall.hall_value[-1] <= 2400:
+                    elif self.hall.hall_value[-1] >= 2450 and self.hall.hall_value[-1] <= 2600:
                         self.is_levitating = True
-                    elif self.hall.hall_value[-1]>= 2700 and self.hall.hall_value[-1] <= 3100:
+                    elif self.hall.hall_value[-1]>= 2800 and self.hall.hall_value[-1] <= 3100:
                         if self.state != 'standby':
                             self.enter_standby()
 
@@ -346,9 +346,9 @@ class dot():
         self.stop_interaction()  # 已包含 s=1 省电状态
         self.hall.write_string('platform_flag*0')
         while self.state == 'standby':
-            if not self.is_levitating:
-                while not self.ble.is_connected:
-                    time.sleep(0.5)
+            if self.is_levitating:
+                # while not self.ble.is_connected:
+                time.sleep(0.5)
                 self.ble.message_sync('s=0')  # 退出待机时进入非省电状态
                 print('standby_done')
                 time.sleep(0.5)  # 给一个短暂的过渡时间，确保 standby 完全结束后再进入下一个状态
@@ -394,7 +394,7 @@ class dot():
                     return
                 self._mark_interaction()
                 if not self.is_levitating:
-                    self.ble.mode_sync(2)
+                    self.ble.mode_sync(2)#流动灯闪烁
                     time.sleep(0.5)
                 while not self.is_levitating:
                     print('start inspiration monitoring')
