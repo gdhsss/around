@@ -25,4 +25,4 @@
 # sleep 2  # 给蓝牙服务一点启动时间
 
 # 运行主程序
-python demo.py
+python test_rknn_random_input.py
