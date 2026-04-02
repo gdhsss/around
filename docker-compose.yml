@@ -32,6 +32,7 @@ services:
       # 【蓝牙关键】挂载蓝牙设备和配置
       - /var/lib/bluetooth:/var/lib/bluetooth
       - /sys/class/bluetooth:/sys/class/bluetooth:ro
+      - ./librknnrt.so:/usr/lib/librknnrt.so:ro
     
     # 6. 环境变量
     environment:
