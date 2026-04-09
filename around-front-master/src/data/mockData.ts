@@ -322,17 +322,70 @@ export interface BreathingTrainingRecord {
 const generateBreathingTrainingRecords = (): BreathingTrainingRecord[] => {
   const records: BreathingTrainingRecord[] = []
   const now = new Date()
+  const startOfToday = new Date(now)
+  startOfToday.setHours(0, 0, 0, 0)
   
   // 生成过去7天的记录，每天1-3条
   for (let day = 0; day < 7; day++) {
     const date = new Date(now)
     date.setDate(date.getDate() - day)
     const numRecords = Math.floor(Math.random() * 3) + 1 // 1-3条
+    const usedTimestampsMs = new Set<number>()
     
     for (let i = 0; i < numRecords; i++) {
       const timestamp = new Date(date)
-      timestamp.setHours(Math.floor(Math.random() * 12) + 8) // 8-20点
-      timestamp.setMinutes(Math.floor(Math.random() * 60))
+      
+      // 当天：时间在 8-20 点内随机，同时不超过系统当前时间，且同一天内不重复
+      if (day === 0) {
+        const dayStart = new Date(startOfToday)
+        dayStart.setHours(8, 0, 0, 0)
+        const dayEnd = new Date(startOfToday)
+        dayEnd.setHours(20, 59, 59, 999)
+
+        const lo = dayStart.getTime()
+        const hi = Math.min(now.getTime(), dayEnd.getTime())
+        const span = hi - lo
+
+        let picked = hi < lo
+          ? Math.max(0, hi - i)
+          : lo + Math.floor(Math.random() * (span + 1))
+        let tries = 0
+        while (usedTimestampsMs.has(picked) && tries < 20 && hi >= lo) {
+          picked = lo + Math.floor(Math.random() * (span + 1))
+          tries++
+        }
+        if (usedTimestampsMs.has(picked)) {
+          picked = Math.min(hi, Math.max(0, picked - i - 1))
+        }
+        timestamp.setTime(picked)
+      } else {
+        // 历史日期：生成 8-20 点的随机时间，并确保同一天内不重复
+        timestamp.setHours(Math.floor(Math.random() * 13) + 8) // 8-20 点
+        timestamp.setMinutes(Math.floor(Math.random() * 60))
+        timestamp.setSeconds(0, 0)
+        timestamp.setMilliseconds(Math.floor(Math.random() * 1000))
+
+        let picked = timestamp.getTime()
+        let tries = 0
+        while (usedTimestampsMs.has(picked) && tries < 20) {
+          timestamp.setMinutes(Math.floor(Math.random() * 60))
+          timestamp.setMilliseconds(Math.floor(Math.random() * 1000))
+          picked = timestamp.getTime()
+          tries++
+        }
+        if (usedTimestampsMs.has(picked)) {
+          picked = timestamp.getTime() + i + 1
+          timestamp.setTime(picked)
+        }
+      }
+
+      // 兜底：任何情况下都不允许超过系统当前时间
+      if (timestamp.getTime() > now.getTime()) {
+        timestamp.setTime(now.getTime())
+      }
+
+      // 记录本天已用时间（毫秒级），保证同一天内不重复
+      usedTimestampsMs.add(timestamp.getTime())
       
       records.push({
         id: `${date.toISOString().split('T')[0]}-${i}`,
