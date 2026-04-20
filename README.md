@@ -1,6 +1,6 @@
 # Around — 多传感器情绪感知交互系统
 
-本项目是一个基于多传感器融合的情绪感知桌面交互原型，综合使用毫米波雷达、PPG 穿戴传感器、BLE 无线通信、霍尔传感器和音频输出，实时检测用户的生理状态（心率、呼吸率、HRV），计算情绪 Arousal/Valence 分数，并通过 Web 前端可视化呈现。整个系统运行在 Docker 容器中，适合部署在嵌入式 Linux 板卡（如 RK3588、树莓派等）上。
+本项目是一个基于多传感器融合的桌面交互原型，综合使用毫米波雷达、PPG 穿戴传感器、BLE 无线通信、霍尔传感器和音频输出，实时检测用户的生理状态（心率、呼吸率、HRV），并通过 Web 前端可视化呈现。整个系统运行在 Docker 容器中，适合部署在嵌入式 Linux 板卡（如 RK3588、树莓派等）上。
 
 ---
 
@@ -16,10 +16,8 @@
   - [ble.py — BLE 蓝牙通信层](#blepy--ble-蓝牙通信层)
   - [HRVcalculate.py — HRV 计算模块](#hrvcalculatepy--hrv-计算模块)
   - [hall.py — 霍尔传感器驱动](#hallpy--霍尔传感器驱动)
-  - [data_recorder.py — 数据记录与情绪评分](#data_recorderpy--数据记录与情绪评分)
   - [data_visualizer.py — Web 服务器 & 实时可视化](#data_visualizerpy--web-服务器--实时可视化)
   - [emotion_dete.py — 情绪分类模型训练](#emotion_detepy--情绪分类模型训练)
-  - [heal_mode.py — 独立疗愈模式](#heal_modepy--独立疗愈模式)
   - [radar_recoder.py — 雷达原始数据录制工具](#radar_recoderpy--雷达原始数据录制工具)
   - [ble_server.py — BLE 服务端](#ble_serverpy--ble-服务端)
 - [状态机详解](#状态机详解)
@@ -59,9 +57,9 @@
 │                      业务逻辑层                                      │
 │                                                                     │
 │               fsm.py (数据融合 + 线程调度)                          │
-│                    ↑              ↓                                 │
-│          HRVcalculate.py    data_recorder.py                        │
-│          (HRV 时域/频域)    (情绪评分 + CSV 写入)                   │
+│                    ↑                                                │
+│               HRVcalculate.py                                       │
+│               (HRV 时域/频域)                                       │
 │                    ↑                                                │
 │               demo.py (状态机 + 设备行为编排)                       │
 └──────────────────────────┬──────────────────────────────────────────┘
@@ -108,7 +106,7 @@
 **核心类**：`dot`
 
 **职责**：
-- 初始化并持有 `BLE`、`FSM`、`DataRecorder`、`hall` 实例
+- 初始化并持有 `BLE`、`FSM`、`hall` 实例
 - 定义完整的 `transitions` 状态机（10 个状态，多条转换规则）
 - 运行多个后台线程：
   - `levitation` 线程：持续读取霍尔传感器，判断物体是否悬浮并控制底座
@@ -284,39 +282,6 @@ python demo.py
 
 ---
 
-### data_recorder.py — 数据记录与情绪评分
-
-**作用**：每 5 秒对当前生理数据窗口进行统计分析，计算情绪 Arousal/Valence 分数，并持久化到 CSV 文件，同时生成情绪象限图。
-
-**情绪评分算法**（基于常模偏差加权计算）：
-
-**Arousal（唤醒度，纵轴）**：
-```
-arousal = 0.4 × (HR偏差) + 0.01 × (LF/HF偏差) - 0.59 × (SDNN偏差)
-```
-> SDNN 越低 → 压力越大 → 唤醒度越高（取负）
-
-**Valence（效价，横轴）**：
-```
-valence = -0.7 × (BR偏差) + 0.3 × (SDNN偏差)
-```
-> 呼吸率越高 → 效价越低（焦虑）；SDNN 越高 → 效价越高（放松）
-
-**情绪象限映射**：
-
-| Arousal | Valence | 情绪状态 |
-|---|---|---|
-| 高（+） | 高（+） | Joy（喜悦） |
-| 高（+） | 低（-） | Tense（紧张） |
-| 低（-） | 低（-） | Low（低落） |
-| 低（-） | 高（+） | Calm（平静） |
-
-**输出文件**：
-- `personal_data.csv`：每行一条时间戳记录，含所有生理指标的均值/标准差/最小值/最大值，以及 arousal/valence 分数
-- `personal_data.png`：Valence-Arousal 二维情绪象限散点图（带历史轨迹）
-
----
-
 ### data_visualizer.py — Web 服务器 & 实时可视化
 
 **作用**：提供 HTTP + WebSocket 服务，将生理数据暴露给前端展示，并接收前端指令。
@@ -346,10 +311,6 @@ valence = -0.7 × (BR偏差) + 0.3 × (SDNN偏差)
   "spo2": [...],       // 血氧历史
   "lf_hf_ratio": [...],// LF/HF 比值历史
   "time": [...],       // 时间戳
-  "arousal_score": 0.5,
-  "valence_score": -0.3,
-  "emotion_state": "Tense",   // Stress/Entertainment/Calm/Meditation
-  "emotion_intensity": "High",
   "is_abnormal": false,
   "lf_hf_status": null
 }
@@ -387,21 +348,7 @@ valence = -0.7 × (BR偏差) + 0.3 × (SDNN偏差)
 - `stress_detection_model_arousal.pkl`：Arousal 二分类模型
 - `stress_detection_model_valence.pkl`：Valence 二分类模型
 
-> **注意**：该文件为离线训练脚本，需要配置 `WESAD_ROOT_DIR` 路径后独立运行。在线推理部分通过 `data_recorder.py` 中的加权偏差公式实现，不调用此模型文件。
-
----
-
-### heal_mode.py — 独立疗愈模式
-
-**作用**：独立运行的疗愈音乐 + 灯光序列脚本，可在不启动主程序的情况下单独测试指定的声光交互方案。
-
-**方案 A（`planA`）**：按预设时序发送 BLE 灯光颜色和震动指令，配合音频播放约 4 分钟的疗愈序列。
-
-**运行方式**：
-```bash
-python heal_mode.py
-# 连接到 BLE 设备 "liubai" 后，输入 A 或 B 选择方案
-```
+> **注意**：该文件为离线训练脚本，需要配置 `WESAD_ROOT_DIR` 路径后独立运行，不参与当前在线运行链路。
 
 ---
 
@@ -508,24 +455,6 @@ lost_person（任何状态）─────────────────
 
 ### 情绪方程
 
-```
-Arousal = 0.4×HR偏差 + 0.01×LF/HF偏差 − 0.59×SDNN偏差
-Valence = −0.7×BR偏差 + 0.3×SDNN偏差
-```
-
-### 在线推断（`/api/state` 接口）
-
-当 `arousal_score` 和 `valence_score` 均非空时，后端以 0 为阈值二分类：
-
-| arousal | valence | 情绪状态 (emotion_state) |
-|---|---|---|
-| ≥ 0 | < 0 | `Stress`（高唤醒 + 消极） |
-| ≥ 0 | ≥ 0 | `Entertainment`（高唤醒 + 积极） |
-| < 0 | < 0 | `Calm`（低唤醒 + 消极） |
-| < 0 | ≥ 0 | `Meditation`（低唤醒 + 积极） |
-
----
-
 ## 前后端通信机制
 
 ```
@@ -563,11 +492,6 @@ PPG BLE 设备
 fsm.py (每秒)
     └─ update_current_data() → self.data 字典（融合双源）
     └─ update_visualizer_only() → DataVisualizer.update_data()
-    └─ emotion_monitor() (每5秒) → data_recorder.record()
-        └─ _calculate_emotion_scores() → arousal_score, valence_score
-        └─ _save_to_csv() → personal_data.csv
-        └─ _plot_deviation() → personal_data.png
-        └─ 更新 fsm.arousal_score, fsm.valence_score
 
 DataVisualizer (Flask :5000)
     └─ /api/state → 前端轮询 → 展示呼吸率/压力/HRV 图表
@@ -592,10 +516,8 @@ hall.py (/dev/ttyUSB0)
 | `ble.py` | 通信层 | BLE 客户端（数据接收 + 控制指令） |
 | `HRVcalculate.py` | 算法 | HRV 时域/频域计算 |
 | `hall.py` | 传感器驱动 | 霍尔传感器串口驱动 |
-| `data_recorder.py` | 数据处理 | 情绪评分计算 + CSV 记录 + 可视化图 |
 | `data_visualizer.py` | Web 服务 | Flask + SocketIO 服务器 + API |
 | `emotion_dete.py` | 离线训练 | WESAD 情绪分类模型训练脚本 |
-| `heal_mode.py` | 工具脚本 | 独立疗愈序列测试脚本 |
 | `radar_recoder.py` | 工具脚本 | 雷达波形数据录制工具 |
 | `ble_server.py` | 备用 | BLE GATT 服务端 |
 | `start.sh` | 启动脚本 | Docker 容器入口（运行 demo.py） |
@@ -709,7 +631,6 @@ npx vite build
 | 霍尔传感器 | `/dev/ttyUSB0` | `demo.py` 第 53 行 `hall(port='/dev/ttyUSB0')` |
 | PPG BLE 设备 | 设备名 `demo3` | `demo.py` 第 45 行 `BLE(device_name="demo3")` |
 | 雷达录制工具 | `/dev/ttyS5` | `radar_recoder.py` 第 195 行 |
-| 疗愈模式 BLE | 设备名 `liubai` | `heal_mode.py` 第 9 行 |
 
 ---
 

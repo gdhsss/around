@@ -1,12 +1,10 @@
 import time
+import threading
+from collections import deque
+
+from data_visualizer import DataVisualizer
 from micRadar3 import MicRadar
 import ppg
-import threading
-import os
-from datetime import datetime
-from data_visualizer import DataVisualizer
-from collections import deque
-from ble import BLE
 
 class FSM():
     def __init__(self, data_source='radar', enable_visualization=True, viz_port=5000, ble_instance=None, radar_hr_saver=None):
@@ -19,12 +17,9 @@ class FSM():
         radar_hr_saver: 可选，具有 saveMicRadar(hr) 的对象，用于将 MicRadar 心率保存到 SQLite
         """
         self.data_source = data_source
-        self.radar_hr_saver = radar_hr_saver
         self.enable_visualization = enable_visualization
         self.viz_port = viz_port
-        self.state = None
 
-        
         self.data = {
             'HF' : deque(maxlen=240),
             'LF' : deque(maxlen=240),
@@ -34,44 +29,12 @@ class FSM():
             'br' : deque(maxlen=240),
             'spo2' : deque(maxlen=240),
         }
-        # 常模数据库
-        self.norms = {
-            'young_male': {  # 年轻男性常模
-                'hr': {'mean': 63.90, 'std': 7.72},
-                'sdnn': {'mean': 50.0, 'std': 20.9},
-                'lf_hf_ratio': {'mean': 2.79, 'std': 3.20},
-                'br': {'mean': 16.0, 'std': 3.0} 
-            },
-            'young_female': {  # 年轻女性常模
-                'hr': {'mean': 66.7, 'std': 7.6},
-                'sdnn': {'mean': 48.7, 'std': 19.0},
-                'lf_hf_ratio': {'mean': 1.75, 'std': 1.78},
-                'br': {'mean': 16.5, 'std': 3.0} 
-            },
-            'old_male': {  # 年老男性常模
-                'hr': {'mean': 64.86, 'std': 8.42},
-                'sdnn': {'mean': 44.6, 'std': 16.8},
-                'lf_hf_ratio': {'mean': 3.62, 'std': 3.73},
-                'br': {'mean': 15.5, 'std': 2.5} 
-            },
-        }
-        self.current_norm = 'young_male'
-        self.stress_assessment = {
-            'physical_stress': None,
-            'mental_stress': None,
-            'overall_status': None,
-            'assessment_time': None,
-            'details': {}
-        }
         self.running = True
         self.visualizer = None
         
-        self.arousal_score = None
-        self.valence_score = None
-        
         # 根据数据源初始化相应的设备（radar_hr_saver 用于将 MicRadar 心率写入 SQLite）
         if data_source in ['radar', 'both']:
-            self.radar = MicRadar(port='/dev/ttyS3', window_size=20, radar_hr_saver=self.radar_hr_saver)
+            self.radar = MicRadar(port='/dev/ttyS3', window_size=20, radar_hr_saver=radar_hr_saver)
         else:
             self.radar = None
             
@@ -86,8 +49,6 @@ class FSM():
         """从多种数据源获取实时数据并融合"""
         # 从PPG获取数据
         if self.data_source == 'ppg' or self.data_source == 'both':
-            # if self.ppg_device.SDNN is not None:
-            #     self.data['sdnn'].append(self.ppg_device.SDNN)
             if self.ppg_device.HF is not None:
                 self.data['HF'].append(self.ppg_device.HF)
             if self.ppg_device.LF is not None:
@@ -145,17 +106,13 @@ class FSM():
             self.ppg_device.start_continuous_reading()
 
         # 启动状态监控线程
-        t_state = threading.Thread(target=self.state_monitor, daemon=True)
-        t_state.start()
-
-        
+        threading.Thread(target=self.state_monitor, daemon=True).start()
         print("[INFO] 所有线程已启动，FSM运行中...")
 
     def state_monitor(self):
         """状态监控线程"""
         if self.enable_visualization:
             self.visualizer = DataVisualizer(port=self.viz_port)
-            self.visualizer.fsm_instance = self
             self.visualizer.start_server()
         else:
             self.visualizer = None
@@ -179,25 +136,3 @@ class FSM():
             self.radar.disconnect()
         time.sleep(1)
         print("[INFO] FSM已停止")
-
-
-if __name__ == "__main__":
-    # 支持命令行参数选择数据源和可视化选项
-    data_source = 'radar'  # 修改为ppg以测试串口连接
-    enable_visualization = True  # 设置为True启用可视化
-    viz_port = 5000  # 可视化服务端口
-    ble_instance = BLE(device_name="demo6_3", max_buffer_size=120)
-
-    
-    fsm_instance = FSM(
-        data_source=data_source, 
-        enable_visualization=enable_visualization,
-        viz_port=viz_port,
-        ble_instance = ble_instance
-    )
-    fsm_instance.run()
-
-    time.sleep(60)  # 等待FSM完全启动
-    while True:
-        recorder.record()
-

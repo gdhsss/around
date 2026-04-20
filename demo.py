@@ -216,7 +216,8 @@ class dot():
                             # self.hall.write_string('coil_flag=1')
                              #这里改成sleep 5
                             self.hall.write_string('platform_up')
-                            time.sleep(5)
+                            self.music('start.WAV')
+                            time.sleep(4)
                     elif self.hall.hall_value[-1] >= 0 and self.hall.hall_value[-1] <= 100:
                         if self.is_levitating== True:
                             self.hall.write_string('platform_down')

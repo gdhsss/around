@@ -456,12 +456,11 @@ AtlasModal 底部的日期切换栏。
 | 函数 | 说明 | 返回值 |
 |---|---|---|
 | `fetchBackendState()` | 获取完整后端状态 JSON | 完整状态对象 |
-| `getCurrentEmotionFromBackend()` | 获取当前情绪类型 | `EmotionType` |
 | `getRespirationDataFromBackend()` | 获取呼吸率时间序列 | `number[]` |
 | `getStressLevelFromBackend()` | 获取压力水平（基于 SDNN） | `number` |
-| `getStressRecoveryFromBackend()` | 获取压力调节恢复能力（基于 Valence） | `number` |
+| `getStressRecoveryFromBackend()` | 获取压力调节恢复能力默认值 | `number` |
 | `getAutonomicBalanceFromBackend()` | 获取自主神经平衡（LF/HF 比值） | `number` |
-| `getAutonomicActivityFromBackend()` | 获取自主神经活性（基于 Arousal） | `number` |
+| `getAutonomicActivityFromBackend()` | 获取自主神经活性默认值 | `number` |
 | `sendSpecialModeCommand()` | 向后端发送特殊模式触发命令 | `void` |
 
 **代理配置**（`vite.config.ts`）：

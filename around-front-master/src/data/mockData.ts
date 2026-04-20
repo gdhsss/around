@@ -1,7 +1,5 @@
 import { EmotionType, UserData, EmotionData, CurrentEmotionData, EmotionConfig } from '../types'
 import {
-  fetchBackendState,
-  mapEmotionState,
   getRespirationDataFromBackend,
   getStressLevelFromBackend,
   getStressRecoveryFromBackend,
@@ -89,26 +87,13 @@ export const mockUserData: UserData = {
   },
 }
 
-// ==================== API 函数 - 优先使用后端数据，回退到 Mock 数据 ====================
+// ==================== API 函数 - 后端不可提供时回退到 Mock 数据 ====================
 
 /**
  * 获取当前情绪数据
- * 优先从后端 API 获取，失败时使用 mock 数据
+ * 当前使用 mock 数据
  */
 export const fetchCurrentEmotion = async (): Promise<CurrentEmotionData> => {
-  try {
-    const backendState = await fetchBackendState()
-    if (backendState && backendState.emotion_state) {
-      return {
-        emotion: mapEmotionState(backendState.emotion_state),
-        timestamp: new Date().toISOString(),
-      }
-    }
-  } catch (error) {
-    console.warn('Backend unavailable, using mock data:', error)
-  }
-  
-  // 回退到 mock 数据
   await new Promise(resolve => setTimeout(resolve, 100))
   return {
     emotion: mockUserData.currentEmotion,
@@ -118,27 +103,10 @@ export const fetchCurrentEmotion = async (): Promise<CurrentEmotionData> => {
 
 /**
  * 获取周情绪数据
- * 目前使用 mock 数据（后端暂无历史数据存储）
+ * 当前使用 mock 数据
  */
 export const fetchWeeklyEmotions = async (): Promise<EmotionData[]> => {
   await new Promise(resolve => setTimeout(resolve, 100))
-  
-  // 尝试获取当前情绪并更新今天的数据
-  try {
-    const backendState = await fetchBackendState()
-    if (backendState && backendState.emotion_state) {
-      const today = getDateString(0)
-      const currentEmotion = mapEmotionState(backendState.emotion_state)
-      
-      // 更新今天的情绪
-      return mockUserData.weeklyEmotions.map(e => 
-        e.date === today ? { ...e, emotion: currentEmotion } : e
-      )
-    }
-  } catch (error) {
-    console.warn('Backend unavailable for weekly emotions:', error)
-  }
-  
   return mockUserData.weeklyEmotions
 }
 
