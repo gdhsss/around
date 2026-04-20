@@ -45,7 +45,7 @@ class hall():
                 if line_str: # Make sure the string is not empty after stripping
                     value = int(line_str)
                     self.hall_value.append(value)
-                    # print(f"Read value: {self.hall_value[-1]}")
+                    print(f"Read value: {self.hall_value[-1]}")
 
     def start_continuous_reading(self):
         if not self.ser:
@@ -71,13 +71,20 @@ class hall():
         print("Stopped reading and closed serial port.")
 
 if __name__ == "__main__":
-    hall_sensor = hall('/dev/ttyS7')
+    hall_sensor = hall('/dev/ttyS5')
+    
+
     hall_sensor.connect()
     
     # Start reading only if connection was successful
     if hall_sensor.ser:
         hall_sensor.start_continuous_reading()
-        hall_sensor.write_string('platform_flag*2')
+        time.sleep(1)
+        # hall_sensor.write_string('platform_down')
+        # hall_sensor.write_string('platform_breath_open')
+        # time.sleep(5)
+        # hall_sensor.write_string('platform_up')
+        hall_sensor.write_string('platform_breath_close')
         
         # Keep the main thread alive to see the output
         # Stop after 10 seconds for this example

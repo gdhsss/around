@@ -23,6 +23,12 @@
 # # 后台跑蓝牙服务
 # python ble_server.py &
 # sleep 2  # 给蓝牙服务一点启动时间
+# kill -9 $(pidof rtk_hciattach) 2>/dev/null; echo 0 > /sys/class/rfkill/rfkill0/state; echo 0 > /proc/bluetooth/sleep/btwrite; sleep 1; echo 1 > /sys/class/rfkill/rfkill0/state; echo 1 > /proc/bluetooth/sleep/btwrite; sleep 1; rtk_hciattach -n -s 115200 /dev/ttyS8 rtk_h5 &
+# sleep 2
+# amixer -c 0 sset 'Playback Path' SPK
+# amixer -c 0 sset 'Speaker' on
+# amixer -c 0 sset 'Headphone' off
+# sleep 2
 
 # 运行主程序
-python test_rknn_random_input.py
+python demo.py

@@ -97,7 +97,7 @@ class dot():
         self.last_interaction_ts = time.time()
         self.idle_mode_running = False
         self.emotion_classifier = None
-        self.hall = hall(port='/dev/ttyUSB0')
+        self.hall = hall(port='/dev/ttyS5')
 
         pygame.mixer.init()
 
@@ -210,19 +210,21 @@ class dot():
             if self.le == True:
                 if self.hall.hall_value:
                     # print(f'Read hall:{self.hall.hall_value[-1]}')
-                    if self.hall.hall_value[-1] >= 1600 and self.hall.hall_value[-1] <= 2450:
+                    if self.hall.hall_value[-1] >= 200 and self.hall.hall_value[-1] <= 1000:
                         if self.state != 'standby' and self.state != 'breathing_444':
                             self.is_levitating = True
                             # self.hall.write_string('coil_flag=1')
-                            time.sleep(5) #这里改成sleep 5
-                            self.hall.write_string('platform_flag*2')
+                             #这里改成sleep 5
+                            self.hall.write_string('platform_up')
+                            time.sleep(5)
                     elif self.hall.hall_value[-1] >= 0 and self.hall.hall_value[-1] <= 100:
                         if self.is_levitating== True:
-                            self.hall.write_string('platform_flag*0')
+                            self.hall.write_string('platform_down')
+                        time.sleep(5)
                         self.is_levitating = False
-                    elif self.hall.hall_value[-1] >= 2450 and self.hall.hall_value[-1] <= 2600:
+                    elif self.hall.hall_value[-1] >= 2600 and self.hall.hall_value[-1] <= 3000:
                         self.is_levitating = True
-                    elif self.hall.hall_value[-1]>= 2800 and self.hall.hall_value[-1] <= 3100:
+                    elif self.hall.hall_value[-1]>= 3400:
                         if self.state != 'standby':
                             self.enter_standby()
 
@@ -375,7 +377,8 @@ class dot():
 
     def _standby_loop(self):
         self.stop_interaction()  # 已包含 s=1 省电状态
-        self.hall.write_string('platform_flag*0')
+        self.hall.write_string('platform_down')
+        time.sleep(5)
         while self.state == 'standby':
             if not self.is_levitating:
                 while not self.ble.is_connected:
@@ -389,11 +392,12 @@ class dot():
 
     def _enter_baseline(self, event=None):
         time.sleep(3)
-        self.hall.write_string('platform_flag*0')
+        self.hall.write_string('platform_down')
+        time.sleep(5)
         self.wait_to_accumulate()
         # self.hall.write_string('coil_flag=1')
-        time.sleep(0.7)
-        self.hall.write_string('platform_flag*2')
+        self.hall.write_string('platform_up')
+        time.sleep(5)
         self.ble.color_sync(100, 100, 100)
         self.baseline_done()
 
@@ -450,12 +454,10 @@ class dot():
                     else:
                         time.sleep(0.5)
                 self.ble.color_sync(78, 58, 158)
-            # if time.time() - start > 2700:
-            #     print('usr works too much time')
-            #     self.le = False
-            #     self.is_levitating = False
-            #     self.need_fatigue()
-            #     return
+            if time.time() - start > 30:
+                print('usr works too much time')
+                self.enter_breathing_444()
+                return
             if not self.is_here:
                 # stop_interaction 由 on_exit 自动调用
                 self.lost_person()
@@ -495,7 +497,7 @@ class dot():
                             if self.state == 'desk_idle':
                                 self.idle_waiting() #进入等待模式 5分钟内
                         return
-                if self.is_levitating or self.state != 'desk_idle' or not self.is_here:
+                if self.is_levitating or self.state != 'desk_idle':
                     self.idle_mode_running = False
                     if self.state == 'desk_idle':
                         self.idle_waiting()
@@ -558,9 +560,10 @@ class dot():
         time.sleep(0.5)
         # TODO: 在这里添加444呼吸模式的具体行为
         self.ble.message_sync('m=1')
-        self.hall.write_string('platform_flag*1')
+        self.hall.write_string('platform_breath_open')
         time.sleep(60)
-        self.hall.write_string('platform_flag*2')
+        self.hall.write_string('platform_breath_close')
+        # self.hall.write_string('platform_up')
         # 444呼吸模式完成后，返回 engaged 状态
         if self.state == 'breathing_444':
             print('[444呼吸模式] Breathing 444 mode finished, returning to engaged')
