@@ -91,6 +91,19 @@ class dot():
         self.ble = BLE(device_name="demo260206", ppg_saver=ppg_saver)
         self.fsm = FSM(data_source=data_source, enable_visualization=True, viz_port=5000, ble_instance=self.ble,
                        radar_hr_saver=ppg_saver)
+        self.ppg_touch_trigger_states = {
+            'guiding_mode1',
+            'guiding_mode2',
+            'guiding_mode3',
+            'desk_idle',
+        }
+        self.ppg_touch_transition_states = {
+            'guiding_mode1',
+            'guiding_mode2',
+            'guiding_mode3',
+            'desk_idle',
+        }
+        self.ppg_touch_consecutive_hits = 0
         self.is_here = False
         self.le = True
         self.is_levitating = False
@@ -120,7 +133,7 @@ class dot():
             {'trigger': 'baseline_done', 'source': 'baseline', 'dest': 'waiting'},
             {'trigger': 'person_detected', 'source': 'waiting', 'dest': 'engaged'},
             {'trigger': 'lost_person', 'source': ['engaged', 'guiding_fatigue', 'guiding_mode1', 'guiding_mode2', 'guiding_mode3', 'desk_idle', 'breathing_444'], 'dest': 'waiting'},
-            {'trigger': 'need_fatigue', 'source': 'engaged', 'dest': 'guiding_fatigue'},
+            {'trigger': 'need_fatigue', 'source': ['engaged', 'guiding_mode1', 'guiding_mode2', 'guiding_mode3', 'desk_idle'], 'dest': 'guiding_fatigue'},
             {'trigger': 'need_mode1', 'source': ['engaged', 'desk_idle'], 'dest': 'guiding_mode1'},
             {'trigger': 'need_mode2', 'source': ['engaged', 'desk_idle'], 'dest': 'guiding_mode2'},
             {'trigger': 'need_mode3', 'source': ['engaged', 'desk_idle'], 'dest': 'guiding_mode3'},
@@ -165,6 +178,7 @@ class dot():
         self.fsm.run()
         threading.Thread(target=self.levitation, daemon=True).start()
         threading.Thread(target=self.monitor_here, daemon=True).start()
+        threading.Thread(target=self._monitor_ppg_touch_for_fatigue, daemon=True).start()
         threading.Thread(target=_archive_loop, daemon=True).start()
         # 设置444呼吸模式命令回调
         if self.fsm.visualizer:
@@ -200,6 +214,38 @@ class dot():
     def _mark_interaction(self):
         self.last_interaction_ts = time.time()
 
+    def _monitor_ppg_touch_for_fatigue(self):
+        print('[PPG触摸检测] monitor started')
+        while True:
+            try:
+                if self.state not in self.ppg_touch_trigger_states:
+                    self.ppg_touch_consecutive_hits = 0
+                    time.sleep(1)
+                    continue
+
+                ppg_device = getattr(self.fsm, 'ppg_device', None)
+                if ppg_device is None:
+                    self.ppg_touch_consecutive_hits = 0
+                    time.sleep(1)
+                    continue
+
+                heartrate = getattr(ppg_device, 'heartrate', 0) or 0
+                if heartrate != 0:
+                    self.ppg_touch_consecutive_hits += 1
+                    print(f'[PPG触摸检测] heartrate={heartrate}, consecutive={self.ppg_touch_consecutive_hits}')
+                else:
+                    self.ppg_touch_consecutive_hits = 0
+
+                if self.ppg_touch_consecutive_hits >= 3:
+                    self.ppg_touch_consecutive_hits = 0
+                    if self.state in self.ppg_touch_transition_states:
+                        print(f'[PPG触摸检测] enter guiding_fatigue from {self.state}')
+                        self.need_fatigue()
+            except Exception as e:
+                print(f'[PPG触摸检测] error: {e}')
+                self.ppg_touch_consecutive_hits = 0
+            time.sleep(1)
+
     # 检测霍尔值
     def levitation(self,):
         print('start levitation monitor')
@@ -221,7 +267,7 @@ class dot():
                     elif self.hall.hall_value[-1] >= 0 and self.hall.hall_value[-1] <= 100:
                         if self.is_levitating== True:
                             self.hall.write_string('platform_down')
-                        time.sleep(5)
+                        time.sleep(4)
                         self.is_levitating = False
                     elif self.hall.hall_value[-1] >= 2600 and self.hall.hall_value[-1] <= 3000:
                         self.is_levitating = True
