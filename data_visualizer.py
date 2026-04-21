@@ -132,6 +132,10 @@ class DataVisualizer:
             round(self._clamp(valence, 0.0, 100.0), 1),
         )
 
+    @staticmethod
+    def _percent_to_emotion_score(value):
+        return round((float(value) / 100.0) * 6.0 - 3.0, 3)
+
     def _ensure_affect_sample_locked(self, current_time):
         arousal, valence = self._generate_fake_emotion_values(current_time)
 
@@ -260,6 +264,9 @@ class DataVisualizer:
                 payload['stress_recovery'] = payload['valence'][-1] if payload['valence'] else fake_valence
                 payload['autonomicActivity'] = payload['autonomic_activity']
                 payload['stressRecovery'] = payload['stress_recovery']
+                # 兼容当前 dist 前端：它读取的是 *_score，并按 [-3, 3] -> [0, 100] 映射
+                payload['arousal_score'] = self._percent_to_emotion_score(payload['autonomic_activity'])
+                payload['valence_score'] = self._percent_to_emotion_score(payload['stress_recovery'])
             return jsonify(payload)
         
         @self.app.route('/api/special_mode', methods=['POST'])
