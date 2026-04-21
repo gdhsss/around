@@ -27,6 +27,15 @@ interface EmotionModalProps {
   containerHeight: number
 }
 
+const withFallbackValue = <T extends { value: number }>(data: T | null, fallback: number): T | null => {
+  if (!data) return null
+
+  return {
+    ...data,
+    value: Number.isFinite(data.value) ? data.value : fallback,
+  }
+}
+
 export const EmotionModal = ({ isOpen, onClose, topBarHeight, sphereWidth, containerWidth, containerHeight }: EmotionModalProps) => {
   const [respirationData, setRespirationData] = useState<RespirationData[]>([])
   const [stressLevel, setStressLevel] = useState<StressLevelData | null>(null)
@@ -48,10 +57,10 @@ export const EmotionModal = ({ isOpen, onClose, topBarHeight, sphereWidth, conta
       ]).then(([respiration, stressLevelData, stressRecoveryData, autonomicBalanceData, autonomicActivityData]) => {
         setRespirationData(respiration)
         dataCountRef.current = respiration.length
-        setStressLevel(stressLevelData)
-        setStressRecovery(stressRecoveryData)
-        setAutonomicBalance(autonomicBalanceData)
-        setAutonomicActivity(autonomicActivityData)
+        setStressLevel(withFallbackValue(stressLevelData, 50))
+        setStressRecovery(withFallbackValue(stressRecoveryData, 50))
+        setAutonomicBalance(withFallbackValue(autonomicBalanceData, 1.0))
+        setAutonomicActivity(withFallbackValue(autonomicActivityData, 50))
       })
     }
   }, [isOpen])
@@ -947,4 +956,3 @@ export const EmotionModal = ({ isOpen, onClose, topBarHeight, sphereWidth, conta
     </TooltipProvider>
   )
 }
-
