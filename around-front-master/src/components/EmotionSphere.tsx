@@ -38,14 +38,32 @@ export const EmotionSphere = ({ emotion, timestamp, onDoubleClick }: EmotionSphe
   }
 
   return (
-      <div 
-        className="relative w-full h-full flex items-center justify-center cursor-pointer"
-        onDoubleClick={handleDoubleClick}
-      >
+    <div 
+      className="relative w-full h-full flex items-center justify-center cursor-pointer"
+      onDoubleClick={handleDoubleClick}
+    >
+      {/* 情绪背景图片 - 撑满整个容器 */}
+      <img
+        src={config.image}
+        alt={config.label}
+        className="absolute inset-0 w-full h-full object-cover"
+      />
+      
+      {/* 中央文字：状态标签和时间戳 - 居中 */}
+      <div className="relative z-10 flex flex-col items-center justify-center">
+        {/* 状态标签 - 显示英文状态名称 */}
+        <div className="text-3xl font-bold text-white drop-shadow-2xl mb-2">
+          {emotion}
+        </div>
         
-        
-       
+        {/* 时间戳 */}
+        {timestamp && (
+          <div className="text-sm text-white drop-shadow-lg font-medium">
+            {formatTimestamp(timestamp)}
+          </div>
+        )}
       </div>
-    )
+    </div>
+  )
 }
 

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef} from 'react'
+import { useState, useEffect } from 'react'
 import { EmotionData } from '../types'
 import { AtlasCalendarBar } from './AtlasCalendarBar'
 import { EmotionAtlas } from './EmotionAtlas'
@@ -18,57 +18,14 @@ interface AtlasModalProps {
 export const AtlasModal = ({ isOpen, onClose, topBarHeight, sphereWidth, containerWidth, containerHeight, weeklyEmotions = [] }: AtlasModalProps) => {
   const [selectedDate, setSelectedDate] = useState<string>(weeklyEmotions.length > 0 ? weeklyEmotions[weeklyEmotions.length - 1].date : '')
 
-	const sphereRef = useRef<HTMLDivElement>(null)
-	
-	useEffect(() => {
-	  // 计算 EmotionSphere 的宽度（响应式）
-		 const node = sphereRef.current;
-		 console.log('aa')
-		 if (!node) return;
-		 console.log('bb')
-		  // setSphereWidth(sphereRef.current.offsetWidth)
-
-			
-	
-		// 获取相对于 WebView 的位置和尺寸
-		    const updatePosition = () => {
-		      const rect = node.getBoundingClientRect();
-			  const handler = window.webkit?.messageHandlers?.modelNodePosition;
-			  console.log('cc')
-			  console.log(handler)
-		      // 发送给原生
-		      if (handler) {
-				  console.log('dd')
-		        handler.postMessage({
-		          x: rect.x,
-		          y: rect.y+topBarHeight,
-		          width: rect.width,
-		          height: rect.height-topBarHeight,
-		        });
-		      }
-		    };
-		
-		
-		    updatePosition();
-			
-		    window.addEventListener('scroll', updatePosition);
-		    window.addEventListener('resize', updatePosition);
-		
-		
-		    return () => {
-		      window.removeEventListener('scroll', updatePosition);
-		      window.removeEventListener('resize', updatePosition);
-		    };
-	}, [isOpen,selectedDate])
-
   // 当weeklyEmotions变化时，更新selectedDate
   useEffect(() => {
-	  console.log('ee')
     if (weeklyEmotions.length > 0 && !selectedDate) {
       setSelectedDate(weeklyEmotions[weeklyEmotions.length - 1].date)
     }
   }, [weeklyEmotions, selectedDate])
 
+  if (!isOpen) return null
 
   // 弹窗尺寸和位置（基于设计图 1179px 宽度）
   const modalWidth = toResponsiveWidth(1069, containerWidth)
@@ -90,25 +47,6 @@ export const AtlasModal = ({ isOpen, onClose, topBarHeight, sphereWidth, contain
   const selectedEmotion = weeklyEmotions.find(e => e.date === selectedDate)
   const currentEmotion = selectedEmotion?.emotion || null
 
-// 你要调用的函数
-  const updateDateEmotion = (display : boolean) => {
-    const replaceHandler = window.webkit?.messageHandlers?.replaceModelNode;
-    if (replaceHandler) {
-      replaceHandler.postMessage({ replace: display });
-    }
-  };
-
-  // 监听 currentEmotion 的变化，当它为空时调用 updateDateEmotion
-  useEffect(() => {
-    if (!currentEmotion) { // 根据你的“空值”定义调整判断逻辑
-      updateDateEmotion(false);
-    }else{
-		updateDateEmotion(true);
-	}
-  }, [currentEmotion]); // 依赖 currentEmotion
-
-if (!isOpen) return null
-  
   return (
     <>
       {/* 蒙板背景 */}
@@ -172,10 +110,9 @@ if (!isOpen) return null
           
           {/* 情绪图谱 - 中间居中 */}
           <div className="flex-1 flex items-center justify-center p-4" style={{ minHeight: 0 }}>
-            <div ref={sphereRef} className="w-full h-full max-w-full max-h-full">
+            <div className="w-full h-full max-w-full max-h-full">
               {currentEmotion ? (
-                // <EmotionAtlas emotion={currentEmotion} />
-				<div></div>
+                <EmotionAtlas emotion={currentEmotion} />
               ) : (
                 <div 
                   className="w-full h-full flex items-center justify-center"
@@ -208,9 +145,7 @@ if (!isOpen) return null
             <AtlasCalendarBar
               weeklyEmotions={weeklyEmotions}
               selectedDate={selectedDate}
-              onDateSelect={
-				  setSelectedDate
-			  }
+              onDateSelect={setSelectedDate}
               containerWidth={modalWidth}
               containerHeight={containerHeight}
             />

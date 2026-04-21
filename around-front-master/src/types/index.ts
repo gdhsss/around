@@ -34,26 +34,5 @@ export interface UserData {
 }
 
 
-// 扩展 Window 接口
-declare global {
-  interface Window {
-    webkit?: {
-      messageHandlers?: {
-        circleNodePosition?: {
-          postMessage: (message: any) => void;
-        };
-		replaceCircleNode?: {
-		  postMessage: (message: any) => void;
-		};
-		modelNodePosition?: {
-		  postMessage: (message: any) => void;
-		};
-		replaceModelNode?: {
-		  postMessage: (message: any) => void;
-		};
-      };
-    };
-  }
-}
 
 

@@ -86,60 +86,14 @@ export const MainPage = ({ preloadedData, containerWidth, containerHeight }: Mai
 
   useEffect(() => {
     // 计算 EmotionSphere 的宽度（响应式）
-	 const node = sphereRef.current;
-	 if (!node) return;
-    
-	  setSphereWidth(sphereRef.current.offsetWidth)
-
-	// 获取相对于 WebView 的位置和尺寸
-	    const updatePosition = () => {
-	      const rect = node.getBoundingClientRect();
-		  const handler = window.webkit?.messageHandlers?.circleNodePosition;
-	      // 发送给原生
-	      if (handler) {
-			  console.log('88-0000')
-	        handler.postMessage({
-	          x: rect.x,
-	          y: rect.y,
-	          width: rect.width,
-	          height: rect.height,
-	        });
-	      }
-		  
-	    };
-	
-	    updatePosition();
-	    window.addEventListener('scroll', updatePosition);
-	    window.addEventListener('resize', updatePosition);
-	
-		// 可选：通知原生显示原生 View，并隐藏自身
-	    displayCircleBall(true)
-	
-	    return () => {
-	      window.removeEventListener('scroll', updatePosition);
-	      window.removeEventListener('resize', updatePosition);
-	    };
+    if (sphereRef.current) {
+      setSphereWidth(sphereRef.current.offsetWidth)
+    }
   }, [weeklyEmotions, currentEmotionData, containerWidth])
 
 
   const handleDateSelect = (date: string) => {
     setSelectedDate(date)
-  }
-  
-  const displayCircleBall = (display: boolean) => {
-    // 可选：通知原生显示原生 View，并隐藏自身
-    const replaceHandler = window.webkit?.messageHandlers?.replaceCircleNode;
-    if (replaceHandler) {
-      replaceHandler.postMessage({ replace: display });
-    }
-  }
-  
-  const displayModelBall = (display: boolean) => {
-    // 可选：通知原生显示原生 View，并隐藏自身
-    const replaceHandler = window.webkit?.messageHandlers?.replaceModelNode;
-    if (replaceHandler) {
-      replaceHandler.postMessage({ replace: display });
-    }
   }
 
   return (
@@ -173,12 +127,7 @@ export const MainPage = ({ preloadedData, containerWidth, containerHeight }: Mai
             {/* TopBar - 框住三个元素 */}
             <div className="relative" style={{ width: '100%', height: '100%' }}>
               <TopBar 
-                onIconClick={() => 
-					{
-					   setIsModalOpen(true)
-					   displayCircleBall(false)
-					}
-				}
+                onIconClick={() => setIsModalOpen(true)}
                 onAvatarClick={() => setIsProfileModalOpen(true)}
                 containerWidth={containerWidth}
                 containerHeight={containerHeight}
@@ -247,8 +196,6 @@ export const MainPage = ({ preloadedData, containerWidth, containerHeight }: Mai
                   onAtlasButtonClick={() => {
                     console.log('Atlas button clicked in MainPage')
                     setIsAtlasModalOpen(true)
-					displayModelBall(true)
-					displayCircleBall(false)
                   }}
                   containerWidth={containerWidth}
                   containerHeight={containerHeight}
@@ -275,12 +222,7 @@ export const MainPage = ({ preloadedData, containerWidth, containerHeight }: Mai
       {/* 弹窗 */}
       <EmotionModal
         isOpen={isModalOpen}
-        onClose={() => 
-			{
-				displayCircleBall(true)
-				setIsModalOpen(false)
-			}
-		}
+        onClose={() => setIsModalOpen(false)}
         topBarHeight={toResponsiveHeight(80, containerHeight)} // TopBar 高度（响应式）
         sphereWidth={sphereWidth}
         containerWidth={containerWidth}
@@ -290,13 +232,7 @@ export const MainPage = ({ preloadedData, containerWidth, containerHeight }: Mai
       {/* 情绪图集弹窗 */}
       <AtlasModal
         isOpen={isAtlasModalOpen}
-        onClose={() => 
-			{
-				setIsAtlasModalOpen(false)
-				displayModelBall(false)
-				displayCircleBall(true)
-			}
-		}
+        onClose={() => setIsAtlasModalOpen(false)}
         topBarHeight={toResponsiveHeight(80, containerHeight)} // TopBar 高度（响应式）
         sphereWidth={sphereWidth}
         containerWidth={containerWidth}
