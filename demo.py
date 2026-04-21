@@ -256,13 +256,17 @@ class dot():
             if self.le == True:
                 if self.hall.hall_value:
                     # print(f'Read hall:{self.hall.hall_value[-1]}')
-                    if self.hall.hall_value[-1] >= 200 and self.hall.hall_value[-1] <= 1000:
+                    if (
+                            len(self.hall.hall_value) >= 2
+                            and 300 <= self.hall.hall_value[-1] <= 1000
+                            and 300 <= self.hall.hall_value[-2] <= 1000
+                        ):
                         if self.state != 'standby' and self.state != 'breathing_444':
                             self.is_levitating = True
                             # self.hall.write_string('coil_flag=1')
                              #这里改成sleep 5
                             self.hall.write_string('platform_up')
-                            self.music('start.WAV')
+                            self.music('start.WAV', max_duration=10)
                             time.sleep(4)
                     elif self.hall.hall_value[-1] >= 0 and self.hall.hall_value[-1] <= 100:
                         if self.is_levitating== True:
@@ -501,10 +505,10 @@ class dot():
                     else:
                         time.sleep(0.5)
                 self.ble.color_sync(78, 58, 158)
-            if time.time() - start > 30:
-                print('usr works too much time')
-                self.enter_breathing_444()
-                return
+            # if time.time() - start > 30:
+            #     print('usr works too much time')
+            #     self.enter_breathing_444()
+            #     return
             if not self.is_here:
                 # stop_interaction 由 on_exit 自动调用
                 self.lost_person()
