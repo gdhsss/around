@@ -1,4 +1,5 @@
 import io
+import math
 import time
 import threading
 import os
@@ -57,6 +58,8 @@ class DataVisualizer:
             'lf': deque(maxlen=max_data_points),
             'sdnn': deque(maxlen=max_data_points),
             'spo2': deque(maxlen=max_data_points),  # 血氧饱和度
+            'arousal': deque(maxlen=max_data_points),
+            'valence': deque(maxlen=max_data_points),
             'time': deque(maxlen=max_data_points)
         }
         
@@ -94,6 +97,50 @@ class DataVisualizer:
         self.running = False
         # WebSocket 推送线程
         self.ws_push_thread = None
+
+    @staticmethod
+    def _is_finite_number(value):
+        try:
+            return math.isfinite(float(value))
+        except (TypeError, ValueError):
+            return False
+
+    @staticmethod
+    def _clamp(value, min_value, max_value):
+        return max(min_value, min(max_value, value))
+
+    def _sanitize_number(self, value, fallback):
+        if self._is_finite_number(value):
+            return float(value)
+        return float(fallback)
+
+    def _sanitize_series(self, values, fallback):
+        sanitized = []
+        last_valid = float(fallback)
+        for value in values:
+            if self._is_finite_number(value):
+                last_valid = float(value)
+            sanitized.append(last_valid)
+        return sanitized
+
+    def _generate_fake_emotion_values(self, current_time):
+        # 平滑的假数据，避免页面每次轮询时出现突兀跳变
+        arousal = 58.0 + 18.0 * math.sin(current_time / 12.0) + 6.0 * math.sin(current_time / 4.5 + 0.8)
+        valence = 54.0 + 14.0 * math.cos(current_time / 15.0 + 0.4) + 5.0 * math.sin(current_time / 6.5)
+        return (
+            round(self._clamp(arousal, 0.0, 100.0), 1),
+            round(self._clamp(valence, 0.0, 100.0), 1),
+        )
+
+    def _ensure_affect_sample_locked(self, current_time):
+        arousal, valence = self._generate_fake_emotion_values(current_time)
+
+        if len(self.data_history['arousal']) == 0:
+            self.data_history['arousal'].append(arousal)
+        if len(self.data_history['valence']) == 0:
+            self.data_history['valence'].append(valence)
+
+        return arousal, valence
     
     def update_data(self, data_dict):
         """
@@ -128,7 +175,7 @@ class DataVisualizer:
             # 更新 SDNN 数据
             last_sdnn = self.data_history['sdnn'][-1] if len(self.data_history['sdnn']) > 0 else 50
             sdnn_value = data_dict.get('SDNN', last_sdnn)
-            self.data_history['sdnn'].append(float(sdnn_value) if sdnn_value is not None else last_sdnn)
+            self.data_history['sdnn'].append(self._sanitize_number(sdnn_value, last_sdnn))
             
             # 计算 LF/HF 比值
             lf_value = data_dict.get('LF', None)
@@ -136,6 +183,7 @@ class DataVisualizer:
             
             if lf_value is not None and hf_value is not None and hf_value > 0:
                 ratio = lf_value / hf_value
+                ratio = self._sanitize_number(ratio, self.lf_hf_ratio)
                 self.lf_hf_ratio = ratio
                 self.data_history['lf_hf_ratio'].append(ratio)
                 
@@ -154,6 +202,12 @@ class DataVisualizer:
                 last_ratio = self.data_history['lf_hf_ratio'][-1] if len(self.data_history['lf_hf_ratio']) > 0 else 1.0
                 self.lf_hf_ratio = last_ratio
                 self.data_history['lf_hf_ratio'].append(last_ratio)
+
+            arousal_value = data_dict.get('arousal', data_dict.get('Arousal'))
+            valence_value = data_dict.get('valence', data_dict.get('Valence'))
+            fake_arousal, fake_valence = self._generate_fake_emotion_values(current_time)
+            self.data_history['arousal'].append(self._sanitize_number(arousal_value, fake_arousal))
+            self.data_history['valence'].append(self._sanitize_number(valence_value, fake_valence))
 
     
     def _setup_routes(self):
@@ -182,11 +236,30 @@ class DataVisualizer:
         @self.app.route('/api/state')
         def api_state():
             with self.data_lock:
-                payload = {k: list(v) for k, v in self.data_history.items()}
+                current_time = time.time() - self.start_time
+                fake_arousal, fake_valence = self._ensure_affect_sample_locked(current_time)
+
+                payload = {
+                    'hr': self._sanitize_series(self.data_history['hr'], 0),
+                    'br': self._sanitize_series(self.data_history['br'], 0),
+                    'hf': self._sanitize_series(self.data_history['hf'], 0),
+                    'lf': self._sanitize_series(self.data_history['lf'], 0),
+                    'sdnn': self._sanitize_series(self.data_history['sdnn'], 50),
+                    'spo2': self._sanitize_series(self.data_history['spo2'], 98),
+                    'lf_hf_ratio': self._sanitize_series(self.data_history['lf_hf_ratio'], 1.0),
+                    'arousal': self._sanitize_series(self.data_history['arousal'], fake_arousal),
+                    'valence': self._sanitize_series(self.data_history['valence'], fake_valence),
+                    'time': list(self.data_history['time']),
+                }
                 payload['lf_hf_status'] = self.lf_hf_status
                 payload['is_abnormal'] = self.is_abnormal_state
                 # 添加 lf_hf 作为 lf_hf_ratio 的别名，方便前端访问
                 payload['lf_hf'] = payload.get('lf_hf_ratio', [])
+                # 为不同前端实现提供更直接的别名
+                payload['autonomic_activity'] = payload['arousal'][-1] if payload['arousal'] else fake_arousal
+                payload['stress_recovery'] = payload['valence'][-1] if payload['valence'] else fake_valence
+                payload['autonomicActivity'] = payload['autonomic_activity']
+                payload['stressRecovery'] = payload['stress_recovery']
             return jsonify(payload)
         
         @self.app.route('/api/special_mode', methods=['POST'])
