@@ -4,7 +4,7 @@ import time
 import threading
 import os
 from collections import deque
-from flask import Flask, Response, render_template, jsonify, send_from_directory, request
+from flask import Flask, Response, jsonify, send_from_directory, request
 from flask_socketio import SocketIO, emit
 from matplotlib.backends.backend_agg import FigureCanvasAgg as FigureCanvas
 from matplotlib.figure import Figure
@@ -20,14 +20,8 @@ matplotlib.rcParams['font.sans-serif'] = ['DejaVu Sans', 'Arial Unicode MS', 'No
 matplotlib.rcParams['axes.unicode_minus'] = False  # ensure minus sign displays correctly
 
 # 前端目录配置
-# 优先使用 around-front-master/dist（新的React前端构建输出）
-# 如果不存在，回退到 js 目录（旧的原生JS前端）
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 NEW_FRONTEND_DIR = os.path.join(BASE_DIR, 'around-front-master', 'dist2')
-OLD_FRONTEND_DIR = os.path.join(BASE_DIR, 'js')
-
-# 检查使用哪个前端
-USE_NEW_FRONTEND = os.path.exists(NEW_FRONTEND_DIR) and os.path.exists(os.path.join(NEW_FRONTEND_DIR, 'index.html'))
 
 
 class DataVisualizer:
@@ -71,21 +65,14 @@ class DataVisualizer:
         
         self.start_time = time.time()
         
-        # 创建Flask应用，根据前端类型配置目录
-        if USE_NEW_FRONTEND:
-            # 新的React前端 - 使用 around-front-master/dist 目录
-            print(f"[INFO] 使用新的React前端: {NEW_FRONTEND_DIR}")
-            self.app = Flask(__name__, 
-                            static_folder=NEW_FRONTEND_DIR,
-                            static_url_path='')
-            self.use_new_frontend = True
-        else:
-            # 旧的原生JS前端 - 使用 js 目录
-            print(f"[INFO] 使用旧的JS前端: {OLD_FRONTEND_DIR}")
-            self.app = Flask(__name__, 
-                            template_folder=OLD_FRONTEND_DIR,
-                            static_folder=OLD_FRONTEND_DIR)
-            self.use_new_frontend = False
+        frontend_index = os.path.join(NEW_FRONTEND_DIR, 'index.html')
+        if not os.path.exists(frontend_index):
+            raise FileNotFoundError(f"前端入口不存在: {frontend_index}")
+
+        print(f"[INFO] 使用前端目录: {NEW_FRONTEND_DIR}")
+        self.app = Flask(__name__,
+                        static_folder=NEW_FRONTEND_DIR,
+                        static_url_path='')
         
         # 创建 SocketIO 实例（支持 WebSocket）
         self.socketio = SocketIO(self.app, cors_allowed_origins="*", async_mode='threading')
@@ -219,23 +206,25 @@ class DataVisualizer:
         
         @self.app.route('/')
         def index():
-            if self.use_new_frontend:
-                # React SPA - 直接发送 index.html
-                return send_from_directory(NEW_FRONTEND_DIR, 'index.html')
-            else:
-                # 旧的模板渲染
-                return render_template('index.html')
+            return send_from_directory(NEW_FRONTEND_DIR, 'index.html')
         
         # React SPA 路由支持 - 所有非 API、非静态资源的路由都返回 index.html
-        if self.use_new_frontend:
-            @self.app.route('/<path:path>')
-            def serve_spa(path):
-                # 如果请求的是静态文件，直接返回
-                full_path = os.path.join(NEW_FRONTEND_DIR, path)
-                if os.path.exists(full_path) and os.path.isfile(full_path):
-                    return send_from_directory(NEW_FRONTEND_DIR, path)
-                # 否则返回 index.html（SPA 路由）
-                return send_from_directory(NEW_FRONTEND_DIR, 'index.html')
+        @self.app.route('/assets2/<path:filename>')
+        def serve_legacy_assets_alias(filename):
+            legacy_assets_dir = os.path.join(NEW_FRONTEND_DIR, 'assets')
+            legacy_asset_path = os.path.join(legacy_assets_dir, filename)
+            if os.path.exists(legacy_asset_path) and os.path.isfile(legacy_asset_path):
+                return send_from_directory(legacy_assets_dir, filename)
+            return ('', 404)
+
+        @self.app.route('/<path:path>')
+        def serve_spa(path):
+            # 如果请求的是静态文件，直接返回
+            full_path = os.path.join(NEW_FRONTEND_DIR, path)
+            if os.path.exists(full_path) and os.path.isfile(full_path):
+                return send_from_directory(NEW_FRONTEND_DIR, path)
+            # 否则返回 index.html（SPA 路由）
+            return send_from_directory(NEW_FRONTEND_DIR, 'index.html')
 
         @self.app.route('/api/state')
         def api_state():
