@@ -266,7 +266,7 @@ class dot():
                             # self.hall.write_string('coil_flag=1')
                              #这里改成sleep 5
                             self.hall.write_string('platform_up')
-                            self.music('start.WAV', max_duration=10)
+                            self.music('start.WAV', interrupt=False, max_duration=10)
                             time.sleep(4)
                     elif self.hall.hall_value[-1] >= 0 and self.hall.hall_value[-1] <= 100:
                         if self.is_levitating== True:
@@ -383,7 +383,7 @@ class dot():
         time.sleep(0.5)
         self.ble.message_sync('s=1')  # 进入省电状态
 
-    def music(self, sound_file, max_duration=None, loops=0, tick_callback=None, tick_interval=None):
+    def music(self, sound_file, interrupt=True, max_duration=None, loops=0, tick_callback=None, tick_interval=None):
         """播放音频文件并等待播放完成
 
         Args:
@@ -400,7 +400,7 @@ class dot():
         last_tick_time = start_time
         # 等待音频播放完成，同时检查is_here状态和播放时长
         while pygame.mixer.music.get_busy():
-            if self.is_levitating:
+            if interrupt and self.is_levitating:
                 print("dot put on the base, stopping music")
                 pygame.mixer.music.stop()
                 break
