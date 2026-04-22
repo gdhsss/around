@@ -23,7 +23,7 @@ matplotlib.rcParams['axes.unicode_minus'] = False  # ensure minus sign displays 
 # 优先使用 around-front-master/dist（新的React前端构建输出）
 # 如果不存在，回退到 js 目录（旧的原生JS前端）
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-NEW_FRONTEND_DIR = os.path.join(BASE_DIR, 'around-front-master', 'dist')
+NEW_FRONTEND_DIR = os.path.join(BASE_DIR, 'around-front-master', 'dist2')
 OLD_FRONTEND_DIR = os.path.join(BASE_DIR, 'js')
 
 # 检查使用哪个前端
