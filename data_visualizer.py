@@ -119,6 +119,22 @@ class DataVisualizer:
             round(self._clamp(valence, 0.0, 100.0), 1),
         )
 
+    def _generate_fake_sdnn_value(self, current_time):
+        # 前端会用 SDNN 反推压力水平，这里返回平滑的假值。
+        sdnn = 95.0 + 24.0 * math.sin(current_time / 18.0 + 0.6) + 9.0 * math.sin(current_time / 5.2)
+        return round(self._clamp(sdnn, 35.0, 165.0), 1)
+
+    def _generate_fake_lf_hf_ratio(self, current_time):
+        # 前端会直接展示 LF/HF 比值，这里保持在常见区间内缓慢波动。
+        ratio = 1.6 + 0.55 * math.sin(current_time / 20.0 + 1.1) + 0.18 * math.sin(current_time / 6.8 + 0.3)
+        return round(self._clamp(ratio, 0.6, 3.2), 2)
+
+    @staticmethod
+    def _build_fake_series_from_time(times, generator):
+        if not times:
+            return []
+        return [generator(t) for t in times]
+
     @staticmethod
     def _percent_to_emotion_score(value):
         return round((float(value) / 100.0) * 6.0 - 3.0, 3)
@@ -231,21 +247,38 @@ class DataVisualizer:
             with self.data_lock:
                 current_time = time.time() - self.start_time
                 fake_arousal, fake_valence = self._ensure_affect_sample_locked(current_time)
+                time_series = list(self.data_history['time'])
+                fake_sdnn_series = self._build_fake_series_from_time(
+                    time_series,
+                    self._generate_fake_sdnn_value,
+                )
+                fake_lf_hf_series = self._build_fake_series_from_time(
+                    time_series,
+                    self._generate_fake_lf_hf_ratio,
+                )
+
+                latest_fake_lf_hf = fake_lf_hf_series[-1] if fake_lf_hf_series else self._generate_fake_lf_hf_ratio(current_time)
+                if latest_fake_lf_hf >= 2.3:
+                    fake_lf_hf_status = '偏高'
+                elif latest_fake_lf_hf <= 0.9:
+                    fake_lf_hf_status = '偏低'
+                else:
+                    fake_lf_hf_status = '正常'
 
                 payload = {
                     'hr': self._sanitize_series(self.data_history['hr'], 0),
                     'br': self._sanitize_series(self.data_history['br'], 0),
                     'hf': self._sanitize_series(self.data_history['hf'], 0),
                     'lf': self._sanitize_series(self.data_history['lf'], 0),
-                    'sdnn': self._sanitize_series(self.data_history['sdnn'], 50),
+                    'sdnn': fake_sdnn_series,
                     'spo2': self._sanitize_series(self.data_history['spo2'], 98),
-                    'lf_hf_ratio': self._sanitize_series(self.data_history['lf_hf_ratio'], 1.0),
+                    'lf_hf_ratio': fake_lf_hf_series,
                     'arousal': self._sanitize_series(self.data_history['arousal'], fake_arousal),
                     'valence': self._sanitize_series(self.data_history['valence'], fake_valence),
-                    'time': list(self.data_history['time']),
+                    'time': time_series,
                 }
-                payload['lf_hf_status'] = self.lf_hf_status
-                payload['is_abnormal'] = self.is_abnormal_state
+                payload['lf_hf_status'] = fake_lf_hf_status
+                payload['is_abnormal'] = fake_lf_hf_status != '正常'
                 # 添加 lf_hf 作为 lf_hf_ratio 的别名，方便前端访问
                 payload['lf_hf'] = payload.get('lf_hf_ratio', [])
                 # 为不同前端实现提供更直接的别名
