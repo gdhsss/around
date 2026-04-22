@@ -45,7 +45,7 @@ class hall():
                 if line_str: # Make sure the string is not empty after stripping
                     value = int(line_str)
                     self.hall_value.append(value)
-                    print(f"Read value: {self.hall_value[-1]}")
+                    # print(f"Read value: {self.hall_value[-1]}")
 
     def start_continuous_reading(self):
         if not self.ser:
