@@ -504,7 +504,7 @@ class dot():
                             continue
                     else:
                         time.sleep(0.5)
-                self.ble.color_sync(78, 58, 158)
+                # self.ble.color_sync(78, 58, 158)
             # if time.time() - start > 30:
             #     print('usr works too much time')
             #     self.enter_breathing_444()
