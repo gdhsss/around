@@ -83,8 +83,8 @@ if __name__ == "__main__":
         # hall_sensor.write_string('platform_down')
         # hall_sensor.write_string('platform_breath_open')
         # time.sleep(5)
-        # hall_sensor.write_string('platform_up')
-        hall_sensor.write_string('platform_breath_close')
+        hall_sensor.write_string('platform_up')
+        # hall_sensor.write_string('platform_breath_close')
         
         # Keep the main thread alive to see the output
         # Stop after 10 seconds for this example
