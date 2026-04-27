@@ -195,7 +195,7 @@ class dot():
             last_hr_ts = getattr(self.fsm.radar, '_last_hr_time', 0)
             fresh = (time.time() - last_hr_ts) < 8  # consider present if new HR within 8s
 
-            # self.is_here = bool(fresh)
+            # Presence is intentionally forced on in this deployment mode.
             self.is_here = True
             if self.is_here:
                 print('some one is here')
@@ -475,6 +475,8 @@ class dot():
             if not self.is_levitating:
                 print('start mode monitoring')
                 time.sleep(30)#sleep 30
+                if self.state != 'engaged':
+                    return
                 if self.fsm.ppg_device.heartrate != 0:
                     self.need_fatigue()
                     return
@@ -482,8 +484,11 @@ class dot():
                 if not self.is_levitating:
                     self.ble.mode_sync(2)
                     time.sleep(0.5)
-                while not self.is_levitating:
+                while self.state == 'engaged' and not self.is_levitating:
                     print('start inspiration monitoring')
+                    if len(self.ble.gyroscope) < 2:
+                        time.sleep(0.5)
+                        continue
                     if self.ble.gyroscope[-1] == 1 and self.ble.gyroscope[-2] == 1:
                         self.need_mode1()
                         return
@@ -493,7 +498,7 @@ class dot():
                     elif self.ble.gyroscope[-1] == 3 and self.ble.gyroscope[-2] == 3:
                         self.need_mode3()
                         return
-                    elif self.ble.gyroscope[-1] == 0 or self.ble.gyroscope[-2] == 0:
+                    elif self.ble.gyroscope[-1] == 0 and self.ble.gyroscope[-2] == 0:
                         idle_elapsed = time.time() - self.last_interaction_ts
                         print(f'idle elapsed: {idle_elapsed}s')
                         if idle_elapsed > 10 and not self.idle_mode_running:
