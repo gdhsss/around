@@ -266,7 +266,7 @@ class dot():
                             # self.hall.write_string('coil_flag=1')
                              #这里改成sleep 5
                             self.hall.write_string('platform_up')
-                            self.music('start.WAV', interrupt=False, max_duration=10)
+                            # self.music('start.WAV', interrupt=False, max_duration=10)
                             time.sleep(4)
                     elif self.hall.hall_value[-1] >= 0 and self.hall.hall_value[-1] <= 100:
                         if self.is_levitating== True:
@@ -447,8 +447,8 @@ class dot():
         time.sleep(5)
         self.wait_to_accumulate()
         # self.hall.write_string('coil_flag=1')
-        self.hall.write_string('platform_up')
-        time.sleep(5)
+        # self.hall.write_string('platform_up')
+        # time.sleep(5)
         self.ble.color_sync(100, 100, 100)
         self.baseline_done()
 
@@ -609,10 +609,11 @@ class dot():
         time.sleep(0.5)
         self.ble.message_sync('s=0')  # 进入非省电状态
         time.sleep(0.5)
-        # TODO: 在这里添加444呼吸模式的具体行为
         self.ble.message_sync('m=1')
+        time.sleep(8)
+        # TODO: 在这里添加444呼吸模式的具体行为
         self.hall.write_string('platform_breath_open')
-        time.sleep(60)
+        time.sleep(52)
         self.hall.write_string('platform_breath_close')
         # self.hall.write_string('platform_up')
         # 444呼吸模式完成后，返回 engaged 状态

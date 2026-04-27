@@ -31,4 +31,4 @@
 # sleep 2
 
 # 运行主程序
-python demo.py
+python hall.py
