@@ -615,11 +615,16 @@ class BLE():
 if __name__ == "__main__":
     ble = BLE(device_name="Gui", max_buffer_size=120)
     ble.start_continuous_reading()
+<<<<<<< HEAD
 
     while not ble.is_connected:
         time.sleep(0.5)
 
     ble.message_sync("m=0\nv=0\np=0\n")
+=======
+    time.sleep(0.5)
+    ble.message_sync("m=1\nm=2\nE=1\n")
+>>>>>>> origin/rknn
     time.sleep(1)
     ble.stop_reading_sync()
     
