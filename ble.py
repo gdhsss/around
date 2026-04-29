@@ -618,11 +618,7 @@ if __name__ == "__main__":
     # 直接开始连续读取，connect 会在后台线程中自动执行
     ble.start_continuous_reading()
     time.sleep(0.5)
-    ble.shake_sync(0)
-    time.sleep(0.5)
-    ble.mode_sync(3)
-    time.sleep(1)
-    ble.color_sync(0,0,0)
+    ble.message_sync("m=1\nm=2\nE=1\n")
     time.sleep(1)
     ble.stop_reading_sync()
     

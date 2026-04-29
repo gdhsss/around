@@ -33,6 +33,7 @@ RUN apt-get update && apt-get install -y \
     gobject-introspection \
     bluez \
     dbus \
+    network-manager \
     rfkill \
     libsndfile1 \
     libglib2.0-0 \
