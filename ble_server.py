@@ -434,6 +434,12 @@ class WifiService(Service):
             self.send_log(err_msg)
             return
 
+        if not self.wait_for_ssid(nmcli, ssid):
+            err_msg = f"Error: WiFi SSID '{ssid}' not found after rescan"
+            self.update_status(False, err_msg)
+            self.send_log(err_msg)
+            return
+
         cmd = [nmcli, 'device', 'wifi', 'connect', ssid]
         if password:
             cmd.extend(['password', password])
@@ -471,6 +477,51 @@ class WifiService(Service):
             err_msg = f"Error: WiFi connection failed for {ssid}: {output}"
             self.update_status(False, err_msg)
             self.send_log(err_msg)
+
+    def wait_for_ssid(self, nmcli, ssid, timeout=15):
+        self.send_log(f"Scanning WiFi for SSID: {ssid}")
+        deadline = time.time() + timeout
+
+        while time.time() < deadline:
+            self.rescan_wifi(nmcli)
+            if self.ssid_visible(nmcli, ssid):
+                self.send_log(f"SSID found: {ssid}")
+                return True
+            time.sleep(2)
+
+        return False
+
+    def rescan_wifi(self, nmcli):
+        try:
+            subprocess.run(
+                [nmcli, 'radio', 'wifi', 'on'],
+                capture_output=True,
+                text=True,
+                timeout=5)
+            subprocess.run(
+                [nmcli, 'device', 'wifi', 'rescan'],
+                capture_output=True,
+                text=True,
+                timeout=10)
+        except (subprocess.TimeoutExpired, OSError):
+            return False
+
+        return True
+
+    def ssid_visible(self, nmcli, ssid):
+        try:
+            result = subprocess.run(
+                [nmcli, '-g', 'SSID', 'device', 'wifi', 'list', '--rescan', 'yes'],
+                capture_output=True,
+                text=True,
+                timeout=10)
+        except (subprocess.TimeoutExpired, OSError):
+            return False
+
+        if result.returncode != 0:
+            return False
+
+        return any(line.strip() == ssid for line in result.stdout.splitlines())
 
     def wait_for_current_ip(self, nmcli=None, timeout=10):
         deadline = time.time() + timeout
