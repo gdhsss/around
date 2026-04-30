@@ -1,5 +1,66 @@
 import numpy as np
-import pyhrv.frequency_domain as fd
+from scipy.interpolate import interp1d
+from scipy.signal import welch
+
+
+def _empty_psd_result():
+    return {
+        'fft_abs': [0.0, 0.0, 0.0],
+        'fft_ratio': np.nan,
+    }
+
+
+def _band_power(freqs, psd, low, high):
+    band = (freqs >= low) & (freqs < high)
+    if np.count_nonzero(band) < 2:
+        return 0.0
+    return float(np.trapz(psd[band], freqs[band]))
+
+
+def _welch_psd(nni, nfft=128, detrend=True, window='hamming', show=False):
+    """Small replacement for pyhrv.frequency_domain.welch_psd used here."""
+    nni = np.asarray(nni, dtype=float).reshape(-1)
+    nni = nni[np.isfinite(nni) & (nni > 0)]
+    if len(nni) < 4:
+        return _empty_psd_result()
+
+    time_axis = np.cumsum(nni / 1000.0)
+    time_axis -= time_axis[0]
+    if time_axis[-1] <= 0:
+        return _empty_psd_result()
+
+    fs = 4.0
+    resampled_time = np.arange(time_axis[0], time_axis[-1], 1.0 / fs)
+    if len(resampled_time) < 4:
+        return _empty_psd_result()
+
+    interp_func = interp1d(
+        time_axis,
+        nni,
+        kind='cubic' if len(nni) >= 4 else 'linear',
+        fill_value='extrapolate',
+    )
+    resampled_nni = interp_func(resampled_time)
+
+    nperseg = min(256, len(resampled_nni))
+    freqs, psd = welch(
+        resampled_nni,
+        fs=fs,
+        window=window,
+        nperseg=nperseg,
+        nfft=max(nfft, nperseg),
+        detrend='constant' if detrend else False,
+    )
+
+    vlf_power = _band_power(freqs, psd, 0.003, 0.04)
+    lf_power = _band_power(freqs, psd, 0.04, 0.15)
+    hf_power = _band_power(freqs, psd, 0.15, 0.4)
+    lf_hf_ratio = lf_power / hf_power if hf_power > 0 else np.nan
+
+    return {
+        'fft_abs': [vlf_power, lf_power, hf_power],
+        'fft_ratio': lf_hf_ratio,
+    }
 
 class HRVcalculate:
     def __init__(self, radar, ppg, window_size=40):
@@ -41,7 +102,7 @@ class HRVcalculate:
             nni = self.rri_mat
             # 过滤掉可能的 nan 或非正值
             nni = nni[np.isfinite(nni) & (nni > 0)]
-            result = fd.welch_psd(
+            result = _welch_psd(
                 nni=nni,
                 nfft=128,
                 detrend=True,
@@ -83,7 +144,7 @@ class HRVcalculate:
 
             # 过滤掉可能的 nan 或非正值
             nni = nni[np.isfinite(nni) & (nni > 0)]
-            result = fd.welch_psd(
+            result = _welch_psd(
                 nni=nni,
                 nfft=128,
                 detrend=True,
