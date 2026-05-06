@@ -24,6 +24,7 @@ from urllib.parse import parse_qs
 from random import randint
  
 mainloop = None
+exit_requested = False
  
 BLUEZ_SERVICE_NAME = 'org.bluez'
 GATT_MANAGER_IFACE = 'org.bluez.GattManager1'
@@ -51,6 +52,25 @@ class InvalidValueLengthException(dbus.exceptions.DBusException):
  
 class FailedException(dbus.exceptions.DBusException):
     _dbus_error_name = 'org.bluez.Error.Failed'
+
+
+def is_exit_payload(raw):
+    try:
+        return raw.decode('utf-8-sig').strip().lower() == 'exit'
+    except UnicodeError:
+        return False
+
+
+def quit_mainloop():
+    if mainloop is not None:
+        mainloop.quit()
+    return False
+
+
+def request_ble_server_exit():
+    global exit_requested
+    exit_requested = True
+    return quit_mainloop()
  
  
 class Application(dbus.service.Object):
@@ -400,6 +420,12 @@ class WifiService(Service):
             else:
                 GLib.idle_add(self.status_char.update_status, success, message)
 
+    def request_exit(self):
+        message = "Exit command received, stopping BLE server"
+        self.update_status(False, message)
+        self.send_log(message)
+        GLib.idle_add(request_ble_server_exit)
+
     def save_wifi_config(self, raw, ssid, password):
         self.ssid_bytes = bytearray(ssid.encode('utf-8'))
         self.password_bytes = bytearray(password.encode('utf-8'))
@@ -713,6 +739,10 @@ class WifiConfigCharacteristic(Characteristic):
     def WriteValue(self, value, options):
         # value 是 dbus.Byte 的数组
         raw = bytes(list(value))
+
+        if is_exit_payload(raw):
+            self.service.request_exit()
+            return
         
         try:
             ssid, password = parse_wifi_config_payload(raw)
@@ -871,7 +901,7 @@ def main():
         print("如果在 Docker 中运行，请确保：")
         print("  1. 主机上 dbus 服务正在运行: sudo systemctl start dbus")
         print("  2. docker-compose.yml 中挂载了 /var/run/dbus")
-        return
+        return 1
  
     # Restart bluetooth service
     # 注意：Docker 容器以 root 运行，不需要 sudo
@@ -901,12 +931,12 @@ def main():
     except dbus.exceptions.DBusException as e:
         print(f"无法连接到 D-Bus: {e}")
         print("请确保 D-Bus 服务正在运行")
-        return
+        return 1
  
     adapter = find_adapter(bus)
     if not adapter:
         print('GattManager1 interface not found')
-        return
+        return 1
  
     service_manager = dbus.Interface(
             bus.get_object(BLUEZ_SERVICE_NAME, adapter),
@@ -934,9 +964,17 @@ def main():
     try:
         mainloop.run()
     except KeyboardInterrupt:
-        ad_manager.UnregisterAdvertisement(adv.get_path())
-        print("Advertisement unregistered")
+        print("BLE server interrupted")
+        return 130
+    finally:
+        try:
+            ad_manager.UnregisterAdvertisement(adv.get_path())
+            print("Advertisement unregistered")
+        except dbus.exceptions.DBusException as e:
+            print(f"Advertisement unregister warning: {e}")
         dbus.service.Object.remove_from_connection(adv)
 
+    return 0 if exit_requested else 1
+
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

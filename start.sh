@@ -20,9 +20,15 @@
 #     bluetoothctl show 2>/dev/null || echo "警告: 蓝牙适配器可能未正确挂载"
 # fi
 
-# # 后台跑蓝牙服务
-# python ble_server.py &
-# sleep 2  # 给蓝牙服务一点启动时间
+# 先运行蓝牙配网服务。手机端向 WiFi 配置特征值写入 "exit" 后，
+# ble_server.py 会退出，脚本再继续进入 demo.py。
+python ble_server.py
+ble_status=$?
+if [ "$ble_status" -ne 0 ]; then
+    echo "ble_server.py 未正常收到 exit，停止启动 demo.py (exit code: $ble_status)"
+    exit "$ble_status"
+fi
+
 # kill -9 $(pidof rtk_hciattach) 2>/dev/null; echo 0 > /sys/class/rfkill/rfkill0/state; echo 0 > /proc/bluetooth/sleep/btwrite; sleep 1; echo 1 > /sys/class/rfkill/rfkill0/state; echo 1 > /proc/bluetooth/sleep/btwrite; sleep 1; rtk_hciattach -n -s 115200 /dev/ttyS8 rtk_h5 &
 # sleep 2
 # amixer -c 0 sset 'Playback Path' SPK
