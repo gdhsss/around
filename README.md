@@ -375,11 +375,10 @@ python radar_recoder.py
 **WiFi 配网**：
 - Service UUID：`12345678-1234-5678-1234-56789abcde00`
 - 写入配置 Characteristic：`12345678-1234-5678-1234-56789abcde01`
-- 日志通知 Characteristic：`12345678-1234-5678-1234-56789abcde03`
-- IP/状态 Characteristic：`12345678-1234-5678-1234-56789abcde04`
-- 推荐前端写入 UTF-8 JSON：`{"ssid":"WiFi名称","password":"WiFi密码"}`
+- 读取 IP/状态 Characteristic：`12345678-1234-5678-1234-56789abcde04`
+- 推荐前端写入 UTF-8 JSON 的十六进制字符串：`{"ssid":"WiFi名称","password":"WiFi密码"}`
 
-服务端收到配置后会解析 SSID/密码，通过 `nmcli device wifi connect ...` 发起连接，并把成功或失败信息通过日志 Characteristic 通知前端。
+服务端收到配置后会解析 SSID/密码，通过 `nmcli device wifi connect ...` 发起连接；前端可读取 IP/状态 Characteristic 获取成功或失败信息。
 读取 IP/状态 Characteristic 时，第 1 个字节为状态：`0x01` 表示成功，后续 UTF-8 文本为 IP；`0x00` 表示失败，后续 UTF-8 文本为错误信息。
 
 ---
