@@ -54,6 +54,32 @@ class FailedException(dbus.exceptions.DBusException):
     _dbus_error_name = 'org.bluez.Error.Failed'
 
 
+def bytes_to_hex_value(raw):
+    return [dbus.Byte(c) for c in raw.hex().encode('ascii')]
+
+
+def decode_hex_payload(raw):
+    try:
+        text = raw.decode('ascii').strip()
+    except UnicodeError:
+        return raw
+
+    compact = text.replace('0x', '').replace('0X', '')
+    for separator in (' ', ':', '-', '\n', '\r', '\t'):
+        compact = compact.replace(separator, '')
+
+    if not compact or len(compact) % 2 != 0:
+        return raw
+
+    if not all(c in '0123456789abcdefABCDEF' for c in compact):
+        return raw
+
+    try:
+        return bytes.fromhex(compact)
+    except ValueError:
+        return raw
+
+
 def is_exit_payload(raw):
     try:
         return raw.decode('utf-8-sig').strip().lower() == 'exit'
@@ -628,7 +654,7 @@ class WifiService(Service):
 class WifiLogCharacteristic(Characteristic):
     """
     新增 Characteristic：用于向客户端展示程序输出或报错。
-    支持 Read (读取最后一条) 和 Notify (实时订阅)。
+    支持 Read (读取最后一条) 和 Notify (实时订阅)，输出为 UTF-8 文本的十六进制字符串。
     UUID: ...e03
     """
     LOG_CHRC_UUID = '12345678-1234-5678-1234-56789abcde03'
@@ -644,17 +670,16 @@ class WifiLogCharacteristic(Characteristic):
 
     def update_log(self, message):
         self.current_log = message
-        # 将字符串转为 dbus.Byte 数组
-        value = [dbus.Byte(c) for c in message.encode('utf-8')]
+        value = bytes_to_hex_value(message.encode('utf-8'))
         
         # 如果客户端订阅了 notify，则推送更新
         if self.notifying:
-            print(f"Notifying client: {message}")
+            print(f"Notifying client: {message} (hex={message.encode('utf-8').hex()})")
             self.PropertiesChanged(GATT_CHRC_IFACE, {'Value': value}, [])
 
     def ReadValue(self, options):
         # 允许客户端主动读取最后一条日志
-        return [dbus.Byte(c) for c in self.current_log.encode('utf-8')]
+        return bytes_to_hex_value(self.current_log.encode('utf-8'))
 
     def StartNotify(self):
         if self.notifying:
@@ -672,7 +697,7 @@ class WifiLogCharacteristic(Characteristic):
 class WifiStatusCharacteristic(Characteristic):
     """
     当前 WiFi IP / 连接状态特征值。
-    Read/Notify 返回：第 1 个字节为状态，0x01 表示 success，0x00 表示 fail；
+    Read/Notify 返回十六进制字符串：原始数据第 1 个字节为状态，0x01 表示 success，0x00 表示 fail；
     后续字节为 UTF-8 编码的 IP 或错误信息。
     UUID: ...e04
     """
@@ -693,7 +718,7 @@ class WifiStatusCharacteristic(Characteristic):
     def _pack_value(self, success, message):
         status = self.STATUS_SUCCESS if success else self.STATUS_FAIL
         payload = message.encode('utf-8')
-        return [dbus.Byte(status)] + [dbus.Byte(c) for c in payload]
+        return bytes_to_hex_value(bytes([status]) + payload)
 
     def update_status(self, success, message):
         self.success = bool(success)
@@ -724,7 +749,7 @@ class WifiStatusCharacteristic(Characteristic):
 class WifiConfigCharacteristic(Characteristic):
     """
     WiFi 配置写入特征值。
-    前端一次性写入包含 SSID 和密码的数据包，解析后发起 WiFi 连接。
+    前端一次性写入包含 SSID 和密码的数据包，推荐写入 UTF-8 payload 的十六进制字符串。
     UUID: ...e01
     """
     CONFIG_CHRC_UUID = '12345678-1234-5678-1234-56789abcde01'
@@ -738,7 +763,8 @@ class WifiConfigCharacteristic(Characteristic):
 
     def WriteValue(self, value, options):
         # value 是 dbus.Byte 的数组
-        raw = bytes(list(value))
+        received = bytes(list(value))
+        raw = decode_hex_payload(received)
 
         if is_exit_payload(raw):
             self.service.request_exit()
@@ -828,7 +854,7 @@ class TestAdvertisement(Advertisement):
         Advertisement.__init__(self, bus, index, 'peripheral')
         # 只广播 WiFi 配置服务的 UUID
         self.add_service_uuid(WifiService.WIFI_SVC_UUID)
-        self.local_name = "kickpi"
+        self.local_name = "around_ble0506"
         self.include_tx_power = False
 
     def add_service_uuid(self, uuid):
