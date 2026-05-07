@@ -80,6 +80,13 @@ def decode_hex_payload(raw):
         return raw
 
 
+def format_received_text(raw):
+    try:
+        return raw.decode('utf-8-sig')
+    except UnicodeError:
+        return f"<non-utf8 payload: {raw.hex()}>"
+
+
 def is_exit_payload(raw):
     try:
         return raw.decode('utf-8-sig').strip().lower() == 'exit'
@@ -696,6 +703,8 @@ class WifiConfigCharacteristic(Characteristic):
         # value 是 dbus.Byte 的数组
         received = bytes(list(value))
         raw = decode_hex_payload(received)
+        self.service.send_log(
+            f"BLE message received: {format_received_text(raw)}")
 
         if is_exit_payload(raw):
             self.service.request_exit()
