@@ -375,11 +375,11 @@ python radar_recoder.py
 **WiFi 配网**：
 - Service UUID：`12345678-1234-5678-1234-56789abcde00`
 - 写入配置 Characteristic：`12345678-1234-5678-1234-56789abcde01`
-- 读取 IP/状态 Characteristic：`12345678-1234-5678-1234-56789abcde04`
+- 读取/通知 IP/状态 Characteristic：`12345678-1234-5678-1234-56789abcde04`
 - 推荐前端写入 UTF-8 JSON 的十六进制字符串：`{"ssid":"WiFi名称","password":"WiFi密码"}`
 
-服务端收到配置后会解析 SSID/密码，通过 `nmcli device wifi connect ...` 发起连接；前端可读取 IP/状态 Characteristic 获取成功或失败信息。
-读取 IP/状态 Characteristic 时，第 1 个字节为状态：`0x01` 表示成功，后续 UTF-8 文本为 IP；`0x00` 表示失败，后续 UTF-8 文本为错误信息。
+服务端收到配置后会解析 SSID/密码，通过 `nmcli device wifi connect ...` 发起连接；前端可订阅或读取 IP/状态 Characteristic 获取成功或失败信息。
+读取或收到 IP/状态 Characteristic 通知时，Value 内容是二进制字节：`0x01` 表示成功，后续 4 字节为 IPv4 地址；`0x00` 表示失败，后续最多 19 字节为 UTF-8 错误信息，保证默认 BLE 通知 MTU 下也能发送。
 
 ---
 

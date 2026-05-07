@@ -7,6 +7,7 @@ import dbus.mainloop.glib
 import dbus.service
  
 import array
+import ipaddress
 import json
 try:
   from gi.repository import GObject,GLib
@@ -54,8 +55,8 @@ class FailedException(dbus.exceptions.DBusException):
     _dbus_error_name = 'org.bluez.Error.Failed'
 
 
-def bytes_to_hex_value(raw):
-    return [dbus.Byte(c) for c in raw.hex().encode('ascii')]
+def bytes_to_dbus_value(raw):
+    return [dbus.Byte(c) for c in raw]
 
 
 def decode_hex_payload(raw):
@@ -465,7 +466,9 @@ class WifiService(Service):
 
     def connect_wifi_async(self, ssid, password):
         if self.connect_thread and self.connect_thread.is_alive():
-            self.send_log("WiFi connection is already in progress")
+            message = "WiFi connection is already in progress"
+            self.update_status(False, message)
+            self.send_log(message)
             return
 
         self.connect_thread = threading.Thread(
@@ -653,35 +656,89 @@ class WifiService(Service):
 class WifiStatusCharacteristic(Characteristic):
     """
     当前 WiFi IP / 连接状态特征值。
-    Read 返回十六进制字符串：原始数据第 1 个字节为状态，0x01 表示 success，0x00 表示 fail；
-    后续字节为 UTF-8 编码的 IP 或错误信息。
+    Read/Notify 返回二进制字节：
+    成功为 0x01 + 4 字节 IPv4；失败为 0x00 + 最多 19 字节 UTF-8 错误信息。
     UUID: ...e04
     """
     STATUS_CHRC_UUID = '12345678-1234-5678-1234-56789abcde04'
     STATUS_FAIL = 0
     STATUS_SUCCESS = 1
+    DEFAULT_NOTIFY_PAYLOAD_LIMIT = 20
 
     def __init__(self, bus, index, service):
         Characteristic.__init__(
             self, bus, index,
             self.STATUS_CHRC_UUID,
-            ['read'],
+            ['read', 'notify'],
             service)
         self.success = False
         self.message = 'Not connected'
+        self.notifying = False
+
+    def get_properties(self):
+        properties = Characteristic.get_properties(self)
+        properties[GATT_CHRC_IFACE]['Notifying'] = dbus.Boolean(self.notifying)
+        return properties
 
     def _pack_value(self, success, message):
-        status = self.STATUS_SUCCESS if success else self.STATUS_FAIL
-        payload = message.encode('utf-8')
-        return bytes_to_hex_value(bytes([status]) + payload)
+        if success:
+            try:
+                ip_payload = ipaddress.IPv4Address(message).packed
+            except ValueError:
+                return self._pack_value(False, "Error: invalid IPv4 address")
+            return bytes_to_dbus_value(bytes([self.STATUS_SUCCESS]) + ip_payload)
+
+        max_message_bytes = self.DEFAULT_NOTIFY_PAYLOAD_LIMIT - 1
+        payload = self._encode_limited_utf8(message, max_message_bytes)
+        return bytes_to_dbus_value(bytes([self.STATUS_FAIL]) + payload)
+
+    def _encode_limited_utf8(self, message, max_bytes):
+        payload = str(message).encode('utf-8')
+        if len(payload) <= max_bytes:
+            return payload
+        return payload[:max_bytes].decode('utf-8', errors='ignore').encode('utf-8')
+
+    def _current_value(self):
+        return dbus.Array(
+            self._pack_value(self.success, self.message),
+            signature='y')
 
     def update_status(self, success, message):
         self.success = bool(success)
         self.message = message
+        if self.notifying:
+            self.PropertiesChanged(
+                GATT_CHRC_IFACE,
+                {'Value': self._current_value()},
+                [])
+        return False
 
     def ReadValue(self, options):
         success, message = self.service.get_readable_status()
         return self._pack_value(success, message)
+
+    def StartNotify(self):
+        if self.notifying:
+            return
+
+        self.notifying = True
+        self.PropertiesChanged(
+            GATT_CHRC_IFACE,
+            {
+                'Notifying': dbus.Boolean(True),
+                'Value': self._current_value(),
+            },
+            [])
+
+    def StopNotify(self):
+        if not self.notifying:
+            return
+
+        self.notifying = False
+        self.PropertiesChanged(
+            GATT_CHRC_IFACE,
+            {'Notifying': dbus.Boolean(False)},
+            [])
 
 
 class WifiConfigCharacteristic(Characteristic):
