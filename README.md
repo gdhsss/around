@@ -379,7 +379,7 @@ python radar_recoder.py
 - 推荐前端写入 UTF-8 JSON 的十六进制字符串：`{"ssid":"WiFi名称","password":"WiFi密码"}`
 
 服务端收到配置后会解析 SSID/密码，通过 `nmcli device wifi connect ...` 发起连接；前端可订阅或读取 IP/状态 Characteristic 获取成功或失败信息。
-读取或收到 IP/状态 Characteristic 通知时，Value 内容是二进制字节：`0x01` 表示成功，后续 4 字节为 IPv4 地址；`0x00` 表示失败，后续最多 19 字节为 UTF-8 错误信息，保证默认 BLE 通知 MTU 下也能发送。
+读取或收到 IP/状态 Characteristic 通知时，Value 内容是二进制字节：`0x01` 表示成功，后续 4 字节为 IPv4 地址；`0x00` 表示失败，后续 1 字节为错误码。错误码：`0x01` 表示 SSID 扫描后未找到，`0x02` 表示连接超时，`0x03` 表示密码错误，`0x04` 表示 nmcli 执行失败，`0x05` 表示已连接但未获取 IPv4，`0x06` 表示 WiFi 连接失败，`0x07` 表示 IPv4 地址无效，`0x08` 表示已有连接流程在进行，`0x09` 表示 WiFi 配置格式无效，`0x00` 表示未知错误。
 
 ---
 

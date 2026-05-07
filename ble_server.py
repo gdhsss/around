@@ -479,7 +479,6 @@ class WifiService(Service):
 
     def _connect_wifi(self, ssid, password):
         self.send_log(f"Connecting to WiFi: {ssid}")
-        self.update_status(False, f"Connecting to WiFi: {ssid}")
 
         nmcli = shutil.which('nmcli')
         if not nmcli:
@@ -657,13 +656,22 @@ class WifiStatusCharacteristic(Characteristic):
     """
     当前 WiFi IP / 连接状态特征值。
     Read/Notify 返回二进制字节：
-    成功为 0x01 + 4 字节 IPv4；失败为 0x00 + 最多 19 字节 UTF-8 错误信息。
+    成功为 0x01 + 4 字节 IPv4；失败为 0x00 + 1 字节错误码。
     UUID: ...e04
     """
     STATUS_CHRC_UUID = '12345678-1234-5678-1234-56789abcde04'
     STATUS_FAIL = 0
     STATUS_SUCCESS = 1
-    DEFAULT_NOTIFY_PAYLOAD_LIMIT = 20
+    ERROR_UNKNOWN = 0
+    ERROR_SSID_NOT_FOUND = 1
+    ERROR_CONNECTION_TIMEOUT = 2
+    ERROR_PASSWORD_WRONG = 3
+    ERROR_NMCLI_RUN_FAILED = 4
+    ERROR_CONNECTED_NO_IPV4 = 5
+    ERROR_CONNECTION_FAILED = 6
+    ERROR_INVALID_IPV4 = 7
+    ERROR_CONNECTION_IN_PROGRESS = 8
+    ERROR_INVALID_WIFI_CONFIG = 9
 
     def __init__(self, bus, index, service):
         Characteristic.__init__(
@@ -688,47 +696,75 @@ class WifiStatusCharacteristic(Characteristic):
                 return self._pack_value(False, "Error: invalid IPv4 address")
             return bytes_to_dbus_value(bytes([self.STATUS_SUCCESS]) + ip_payload)
 
-        max_message_bytes = self.DEFAULT_NOTIFY_PAYLOAD_LIMIT - 1
-        payload = self._encode_limited_utf8(message, max_message_bytes)
-        return bytes_to_dbus_value(bytes([self.STATUS_FAIL]) + payload)
+        return bytes_to_dbus_value(
+            bytes([self.STATUS_FAIL, self._error_code_for_message(message)]))
 
-    def _encode_limited_utf8(self, message, max_bytes):
-        payload = str(message).encode('utf-8')
-        if len(payload) <= max_bytes:
-            return payload
-        return payload[:max_bytes].decode('utf-8', errors='ignore').encode('utf-8')
+    def _error_code_for_message(self, message):
+        text = str(message)
+        lower_text = text.lower()
+        if "not found after rescan" in text:
+            return self.ERROR_SSID_NOT_FOUND
+        if "connection timed out" in text:
+            return self.ERROR_CONNECTION_TIMEOUT
+        if (
+                "password" in lower_text
+                or "secret" in lower_text
+                or "authentication" in lower_text
+                or "auth" in lower_text):
+            return self.ERROR_PASSWORD_WRONG
+        if "failed to run nmcli" in text:
+            return self.ERROR_NMCLI_RUN_FAILED
+        if "connected but no IPv4 address" in text:
+            return self.ERROR_CONNECTED_NO_IPV4
+        if "connection failed" in text:
+            return self.ERROR_CONNECTION_FAILED
+        if "invalid IPv4 address" in text:
+            return self.ERROR_INVALID_IPV4
+        if "already in progress" in text:
+            return self.ERROR_CONNECTION_IN_PROGRESS
+        if "WiFi config" in text:
+            return self.ERROR_INVALID_WIFI_CONFIG
+        return self.ERROR_UNKNOWN
 
     def _current_value(self):
         return dbus.Array(
             self._pack_value(self.success, self.message),
             signature='y')
 
+    def _format_value(self, value):
+        return ' '.join(f'{int(byte):02x}' for byte in value)
+
+    def _log_value(self, action, value):
+        self.service.send_log(
+            f"BLE status {action}: {self._format_value(value)}")
+
+    def _notify_value(self, changed):
+        value = self._current_value()
+        self._log_value('notify', value)
+        self.PropertiesChanged(
+            GATT_CHRC_IFACE,
+            dict(changed, Value=value),
+            [])
+
     def update_status(self, success, message):
         self.success = bool(success)
         self.message = message
         if self.notifying:
-            self.PropertiesChanged(
-                GATT_CHRC_IFACE,
-                {'Value': self._current_value()},
-                [])
+            self._notify_value({})
         return False
 
     def ReadValue(self, options):
         success, message = self.service.get_readable_status()
-        return self._pack_value(success, message)
+        value = self._pack_value(success, message)
+        self._log_value('read', value)
+        return value
 
     def StartNotify(self):
         if self.notifying:
             return
 
         self.notifying = True
-        self.PropertiesChanged(
-            GATT_CHRC_IFACE,
-            {
-                'Notifying': dbus.Boolean(True),
-                'Value': self._current_value(),
-            },
-            [])
+        self._notify_value({'Notifying': dbus.Boolean(True)})
 
     def StopNotify(self):
         if not self.notifying:
