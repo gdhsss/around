@@ -98,6 +98,17 @@ def is_hex_exit_payload(raw):
         return False
 
 
+def is_plain_exit_payload(raw):
+    try:
+        return raw.decode('utf-8-sig').strip().lower() == 'exit'
+    except UnicodeError:
+        return False
+
+
+def is_exit_payload(raw):
+    return is_hex_exit_payload(raw) or is_plain_exit_payload(raw)
+
+
 def format_received_text(raw):
     try:
         return raw.decode('utf-8-sig')
@@ -809,7 +820,7 @@ class WifiConfigCharacteristic(Characteristic):
         self.service.send_log(
             f"BLE message received: {format_received_text(raw)}")
 
-        if is_hex_exit_payload(received):
+        if is_exit_payload(received):
             self.service.request_exit()
             return
         

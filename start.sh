@@ -20,7 +20,7 @@
 #     bluetoothctl show 2>/dev/null || echo "警告: 蓝牙适配器可能未正确挂载"
 # fi
 
-# 先运行蓝牙配网服务。手机端向 WiFi 配置特征值写入十六进制 "65786974"（exit）后，
+# 先运行蓝牙配网服务。手机端向 WiFi 配置特征值写入 "exit" 或十六进制 "65786974" 后，
 # ble_server.py 会退出，脚本再继续进入 demo.py。
 python ble_server.py
 ble_status=$?
