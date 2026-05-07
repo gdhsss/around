@@ -59,26 +59,43 @@ def bytes_to_dbus_value(raw):
     return [dbus.Byte(c) for c in raw]
 
 
-def decode_hex_payload(raw):
+def try_decode_hex_payload(raw):
     try:
         text = raw.decode('ascii').strip()
     except UnicodeError:
-        return raw
+        return None
 
     compact = text.replace('0x', '').replace('0X', '')
     for separator in (' ', ':', '-', '\n', '\r', '\t'):
         compact = compact.replace(separator, '')
 
     if not compact or len(compact) % 2 != 0:
-        return raw
+        return None
 
     if not all(c in '0123456789abcdefABCDEF' for c in compact):
-        return raw
+        return None
 
     try:
         return bytes.fromhex(compact)
     except ValueError:
-        return raw
+        return None
+
+
+def decode_hex_payload(raw):
+    decoded = try_decode_hex_payload(raw)
+    if decoded is not None:
+        return decoded
+    return raw
+
+
+def is_hex_exit_payload(raw):
+    decoded = try_decode_hex_payload(raw)
+    if decoded is None:
+        return False
+    try:
+        return decoded.decode('utf-8-sig').strip().lower() == 'exit'
+    except UnicodeError:
+        return False
 
 
 def format_received_text(raw):
@@ -86,13 +103,6 @@ def format_received_text(raw):
         return raw.decode('utf-8-sig')
     except UnicodeError:
         return f"<non-utf8 payload: {raw.hex()}>"
-
-
-def is_exit_payload(raw):
-    try:
-        return raw.decode('utf-8-sig').strip().lower() == 'exit'
-    except UnicodeError:
-        return False
 
 
 def quit_mainloop():
@@ -799,7 +809,7 @@ class WifiConfigCharacteristic(Characteristic):
         self.service.send_log(
             f"BLE message received: {format_received_text(raw)}")
 
-        if is_exit_payload(raw):
+        if is_hex_exit_payload(received):
             self.service.request_exit()
             return
         
