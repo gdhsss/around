@@ -454,7 +454,7 @@ class WifiService(Service):
         """
         辅助函数：在本地终端打印日志。
         """
-        print(f"[System Log] {message}") # 在本地终端打印
+        print(f"[System Log] {message}", flush=True) # 在本地终端打印
 
     def update_status(self, success, message):
         wifi_config_buffer['last_connection_status'] = message
@@ -469,7 +469,6 @@ class WifiService(Service):
 
     def request_exit(self):
         message = "Exit command received, stopping BLE server"
-        self.update_status(False, message)
         self.send_log(message)
         GLib.idle_add(request_ble_server_exit)
 
@@ -821,6 +820,7 @@ class WifiConfigCharacteristic(Characteristic):
             f"BLE message received: {format_received_text(raw)}")
 
         if is_exit_payload(received):
+            self.service.send_log("BLE exit command received")
             self.service.request_exit()
             return
         
