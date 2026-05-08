@@ -26,6 +26,9 @@ from random import randint
  
 mainloop = None
 exit_requested = False
+DEFAULT_WIFI_SCAN_TIMEOUT = 15
+DEFAULT_WIFI_SCAN_INTERVAL = 3
+DEFAULT_WIFI_RESCAN_LIMIT = 1
  
 BLUEZ_SERVICE_NAME = 'org.bluez'
 GATT_MANAGER_IFACE = 'org.bluez.GattManager1'
@@ -126,6 +129,23 @@ def request_ble_server_exit():
     global exit_requested
     exit_requested = True
     return quit_mainloop()
+
+
+def env_flag(name, default=False):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in ('1', 'true', 'yes', 'on')
+
+
+def env_int(name, default):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    try:
+        return int(value)
+    except ValueError:
+        return default
  
  
 class Application(dbus.service.Object):
@@ -486,7 +506,7 @@ class WifiService(Service):
 
     def connect_wifi_async(self, ssid, password):
         if self.connect_thread and self.connect_thread.is_alive():
-            message = "WiFi connection is already in progress"
+            message = f"WiFi connection is already in progress for {self.ssid or ssid}"
             self.update_status(False, message)
             self.send_log(message)
             return
@@ -499,6 +519,7 @@ class WifiService(Service):
 
     def _connect_wifi(self, ssid, password):
         self.send_log(f"Connecting to WiFi: {ssid}")
+        self.update_status(False, f"WiFi connection is in progress for {ssid}")
 
         nmcli = shutil.which('nmcli')
         if not nmcli:
@@ -508,7 +529,7 @@ class WifiService(Service):
             return
 
         if not self.wait_for_ssid(nmcli, ssid):
-            err_msg = f"Error: WiFi SSID '{ssid}' not found after rescan"
+            err_msg = f"Error: WiFi SSID '{ssid}' not found after scan"
             self.update_status(False, err_msg)
             self.send_log(err_msg)
             return
@@ -551,16 +572,28 @@ class WifiService(Service):
             self.update_status(False, err_msg)
             self.send_log(err_msg)
 
-    def wait_for_ssid(self, nmcli, ssid, timeout=15):
+    def wait_for_ssid(self, nmcli, ssid, timeout=DEFAULT_WIFI_SCAN_TIMEOUT):
         self.send_log(f"Scanning WiFi for SSID: {ssid}")
         deadline = time.time() + timeout
+        rescan_limit = max(0, env_int('BLE_WIFI_RESCAN_LIMIT', DEFAULT_WIFI_RESCAN_LIMIT))
+        scan_interval = max(1, env_int('BLE_WIFI_SCAN_INTERVAL', DEFAULT_WIFI_SCAN_INTERVAL))
+        rescans = 0
 
         while time.time() < deadline:
-            self.rescan_wifi(nmcli)
-            if self.ssid_visible(nmcli, ssid):
+            if self.ssid_visible(nmcli, ssid, rescan=False):
                 self.send_log(f"SSID found: {ssid}")
                 return True
-            time.sleep(2)
+
+            if rescans < rescan_limit:
+                rescans += 1
+                self.send_log(
+                    f"Active WiFi rescan {rescans}/{rescan_limit} for SSID: {ssid}")
+                self.rescan_wifi(nmcli)
+            else:
+                self.send_log(
+                    f"Waiting for cached WiFi scan result for SSID: {ssid}")
+
+            time.sleep(scan_interval)
 
         return False
 
@@ -581,10 +614,11 @@ class WifiService(Service):
 
         return True
 
-    def ssid_visible(self, nmcli, ssid):
+    def ssid_visible(self, nmcli, ssid, rescan=False):
+        rescan_value = 'yes' if rescan else 'no'
         try:
             result = subprocess.run(
-                [nmcli, '-g', 'SSID', 'device', 'wifi', 'list', '--rescan', 'yes'],
+                [nmcli, '-g', 'SSID', 'device', 'wifi', 'list', '--rescan', rescan_value],
                 capture_output=True,
                 text=True,
                 timeout=10)
@@ -722,7 +756,7 @@ class WifiStatusCharacteristic(Characteristic):
     def _error_code_for_message(self, message):
         text = str(message)
         lower_text = text.lower()
-        if "not found after rescan" in text:
+        if "not found after rescan" in text or "not found after scan" in text:
             return self.ERROR_SSID_NOT_FOUND
         if "connection timed out" in text:
             return self.ERROR_CONNECTION_TIMEOUT
@@ -983,24 +1017,26 @@ def main():
         print("  2. docker-compose.yml 中挂载了 /var/run/dbus")
         return 1
  
-    # Restart bluetooth service
-    # 注意：Docker 容器以 root 运行，不需要 sudo
-    # 检测是否在容器中（通过检查 /.dockerenv 文件）
+    # 默认不重启蓝牙控制器。Realtek WiFi/BT combo 模块在 power off/on 后
+    # 容易出现 HCI 乱序包；需要恢复旧行为时设置 BLE_POWER_CYCLE_ON_START=1。
     in_docker = os.path.exists('/.dockerenv')
-    
     try:
         if in_docker:
-            # Docker 环境：直接运行命令（容器以 root 运行）
             os.system('rfkill unblock bluetooth 2>/dev/null')
-            os.system('bluetoothctl power off 2>/dev/null')
-            time.sleep(1)  # 给硬件一点反应时间
-            os.system('bluetoothctl power on 2>/dev/null')
         else:
-            # 非 Docker 环境：使用 sudo
             os.system('sudo rfkill unblock bluetooth')
-            os.system('sudo bluetoothctl power off')
-            time.sleep(1)  # 给硬件一点反应时间
-            os.system('sudo bluetoothctl power on')
+
+        if env_flag('BLE_POWER_CYCLE_ON_START', False):
+            if in_docker:
+                os.system('bluetoothctl power off 2>/dev/null')
+                time.sleep(1)
+                os.system('bluetoothctl power on 2>/dev/null')
+            else:
+                os.system('sudo bluetoothctl power off')
+                time.sleep(1)
+                os.system('sudo bluetoothctl power on')
+        else:
+            print("Bluetooth power cycle skipped (set BLE_POWER_CYCLE_ON_START=1 to enable)")
     except Exception as e:
         print(f"蓝牙初始化警告: {e}")
 
