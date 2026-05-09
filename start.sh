@@ -1,5 +1,8 @@
 #!/bin/bash
 
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+cd "$SCRIPT_DIR" || exit 1
+
 # # 禁用 core dump，防止生成大量 core 文件
 # ulimit -c 0
 
@@ -20,7 +23,7 @@
 #     bluetoothctl show 2>/dev/null || echo "警告: 蓝牙适配器可能未正确挂载"
 # fi
 
-# 先运行蓝牙配网服务。配网成功并发送 IP 状态后，ble_server.py 会自动退出；
+# 先运行蓝牙配网服务。配网成功后，ble_server.py 会自动退出；
 # 手机端也可以向 WiFi 配置特征值写入 "exit" 或十六进制 "65786974" 手动退出。
 python ble_server.py
 ble_status=$?
@@ -35,6 +38,12 @@ fi
 # amixer -c 0 sset 'Speaker' on
 # amixer -c 0 sset 'Headphone' off
 # sleep 2
+
+if command -v aplay >/dev/null 2>&1 && [ -f music/startdemo.wav ]; then
+    aplay music/startdemo.wav
+else
+    echo "警告: 无法播放 music/startdemo.wav，未找到 aplay 或音频文件"
+fi
 
 # 运行主程序
 python demo.py

@@ -26,10 +26,10 @@ from random import randint
  
 mainloop = None
 exit_requested = False
-DEFAULT_WIFI_SCAN_TIMEOUT = 15
-DEFAULT_WIFI_SCAN_INTERVAL = 3
 DEFAULT_WIFI_RESCAN_LIMIT = 1
 DEFAULT_SUCCESS_EXIT_DELAY_MS = 1500
+DEFAULT_SUCCESS_SOUND_FILE = 'music/success.WAV'
+DEFAULT_FAILURE_SOUND_FILE = 'music/failure.wav'
  
 BLUEZ_SERVICE_NAME = 'org.bluez'
 GATT_MANAGER_IFACE = 'org.bluez.GattManager1'
@@ -502,9 +502,51 @@ class WifiService(Service):
                     DEFAULT_SUCCESS_EXIT_DELAY_MS))
         message = (
             f"WiFi provisioning succeeded for {ssid}, "
-            f"stopping BLE server {delay_ms}ms after IP status update")
+            f"stopping BLE server after {delay_ms}ms")
         self.send_log(message)
         GLib.timeout_add(delay_ms, request_ble_server_exit)
+
+    def play_sound(self, sound_file, label):
+        if not os.path.isabs(sound_file):
+            sound_file = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)),
+                sound_file)
+
+        if not os.path.exists(sound_file):
+            self.send_log(f"Warning: {label} sound not found: {sound_file}")
+            return
+
+        aplay = shutil.which('aplay')
+        if not aplay:
+            self.send_log("Warning: aplay not found, cannot play sound")
+            return
+
+        try:
+            subprocess.run(
+                [aplay, sound_file],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=10)
+            self.send_log(f"Played {label} sound: {sound_file}")
+        except subprocess.TimeoutExpired:
+            self.send_log(f"Warning: timed out playing {label} sound: {sound_file}")
+        except OSError as exc:
+            self.send_log(f"Warning: failed to play {label} sound: {exc}")
+
+    def play_success_sound(self):
+        self.play_sound(
+            os.environ.get('BLE_SUCCESS_SOUND_FILE', DEFAULT_SUCCESS_SOUND_FILE),
+            'success')
+
+    def play_failure_sound(self):
+        self.play_sound(
+            os.environ.get('BLE_FAILURE_SOUND_FILE', DEFAULT_FAILURE_SOUND_FILE),
+            'failure')
+
+    def fail_wifi_connection(self, message):
+        self.update_status(False, message)
+        self.send_log(message)
+        self.play_failure_sound()
 
     def save_wifi_config(self, raw, ssid, password):
         self.ssid_bytes = bytearray(ssid.encode('utf-8'))
@@ -538,8 +580,7 @@ class WifiService(Service):
         nmcli = shutil.which('nmcli')
         if not nmcli:
             err_msg = "Error: nmcli not found, cannot connect WiFi"
-            self.update_status(False, err_msg)
-            self.send_log(err_msg)
+            self.fail_wifi_connection(err_msg)
             return
 
         if not self.ensure_wifi_profile(nmcli, ssid, password):
@@ -548,8 +589,7 @@ class WifiService(Service):
 
         if not self.wait_for_ssid(nmcli, ssid):
             err_msg = f"Error: WiFi SSID '{ssid}' not found after scan"
-            self.update_status(False, err_msg)
-            self.send_log(err_msg)
+            self.fail_wifi_connection(err_msg)
             return
 
         cmd = [nmcli, 'device', 'wifi', 'connect', ssid]
@@ -564,32 +604,28 @@ class WifiService(Service):
                 timeout=60)
         except subprocess.TimeoutExpired:
             err_msg = f"Error: WiFi connection timed out for {ssid}"
-            self.update_status(False, err_msg)
-            self.send_log(err_msg)
+            self.fail_wifi_connection(err_msg)
             return
         except OSError as exc:
             err_msg = f"Error: failed to run nmcli: {exc}"
-            self.update_status(False, err_msg)
-            self.send_log(err_msg)
+            self.fail_wifi_connection(err_msg)
             return
 
         output = (result.stdout or result.stderr or '').strip()
         if result.returncode == 0:
             ip_address = self.wait_for_current_ip(nmcli)
             if ip_address:
-                self.update_status(True, ip_address)
+                self.play_success_sound()
                 self.send_log(f"WiFi connected: {ssid}, ip={ip_address}")
                 self.request_exit_after_success(ssid)
             else:
                 err_msg = f"Error: WiFi connected but no IPv4 address found for {ssid}"
-                self.update_status(False, err_msg)
-                self.send_log(err_msg)
+                self.fail_wifi_connection(err_msg)
             if output:
                 self.send_log(output)
         else:
             err_msg = f"Error: WiFi connection failed for {ssid}: {output}"
-            self.update_status(False, err_msg)
-            self.send_log(err_msg)
+            self.fail_wifi_connection(err_msg)
 
     def ensure_wifi_profile(self, nmcli, ssid, password):
         con_name = self.wifi_profile_name(ssid)
@@ -663,43 +699,31 @@ class WifiService(Service):
         safe_ssid = safe_ssid.strip() or 'wifi'
         return f"ble-{safe_ssid}"[:128]
 
-    def wait_for_ssid(self, nmcli, ssid, timeout=DEFAULT_WIFI_SCAN_TIMEOUT):
+    def wait_for_ssid(self, nmcli, ssid):
         self.send_log(f"Scanning WiFi for SSID: {ssid}")
-        deadline = time.time() + timeout
         rescan_limit = max(0, env_int('BLE_WIFI_RESCAN_LIMIT', DEFAULT_WIFI_RESCAN_LIMIT))
-        scan_interval = max(1, env_int('BLE_WIFI_SCAN_INTERVAL', DEFAULT_WIFI_SCAN_INTERVAL))
-        rescans = 0
 
-        while time.time() < deadline:
-            if self.ssid_visible(nmcli, ssid, rescan=False):
+        if self.ssid_visible(nmcli, ssid, rescan=False):
+            self.send_log(f"SSID found: {ssid}")
+            return True
+
+        for rescan_count in range(1, rescan_limit + 1):
+            self.send_log(
+                f"Active WiFi rescan {rescan_count}/{rescan_limit} for SSID: {ssid}")
+            self.enable_wifi_radio(nmcli)
+            if self.ssid_visible(nmcli, ssid, rescan=True):
                 self.send_log(f"SSID found: {ssid}")
                 return True
 
-            if rescans < rescan_limit:
-                rescans += 1
-                self.send_log(
-                    f"Active WiFi rescan {rescans}/{rescan_limit} for SSID: {ssid}")
-                self.rescan_wifi(nmcli)
-            else:
-                self.send_log(
-                    f"Waiting for cached WiFi scan result for SSID: {ssid}")
-
-            time.sleep(scan_interval)
-
         return False
 
-    def rescan_wifi(self, nmcli):
+    def enable_wifi_radio(self, nmcli):
         try:
             subprocess.run(
                 [nmcli, 'radio', 'wifi', 'on'],
                 capture_output=True,
                 text=True,
                 timeout=5)
-            subprocess.run(
-                [nmcli, 'device', 'wifi', 'rescan'],
-                capture_output=True,
-                text=True,
-                timeout=10)
         except (subprocess.TimeoutExpired, OSError):
             return False
 
@@ -953,8 +977,7 @@ class WifiConfigCharacteristic(Characteristic):
             ssid, password = parse_wifi_config_payload(raw)
         except ValueError as exc:
             err_msg = f"Error: {exc}"
-            self.service.update_status(False, err_msg)
-            self.service.send_log(err_msg)
+            self.service.fail_wifi_connection(err_msg)
             raise FailedException(err_msg)
 
         self.service.save_wifi_config(raw, ssid, password)

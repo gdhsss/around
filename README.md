@@ -393,10 +393,10 @@ python radar_recoder.py
 | 状态名 | 说明 |
 |---|---|
 | `booting` | 启动初始化状态 |
-| `baseline` | 基线采集（播放 start.WAV，等待雷达数据稳定，控制底座升起） |
+| `baseline` | 基线采集（播放 music/start.WAV，等待雷达数据稳定，控制底座升起） |
 | `waiting` | 等待用户靠近（监测心率新鲜度） |
 | `engaged` | 用户已在场（监控手势，决定进入哪种引导模式） |
-| `guiding_fatigue` | 疲劳引导：播放 breath3.WAV（呼吸训练音频，最长 3 分钟） |
+| `guiding_fatigue` | 疲劳引导：播放 music/breath3.WAV（呼吸训练音频，最长 3 分钟） |
 | `guiding_mode1` | 模式1：暖黄闪烁灯光 + 低强度震动（持续 10 秒） |
 | `guiding_mode2` | 模式2：蓝紫慢流灯光 + 中强度震动（持续 8 秒） |
 | `guiding_mode3` | 模式3：橙色快流灯光 + 高强度震动（持续 12 秒） |
@@ -538,8 +538,8 @@ hall.py (/dev/ttyUSB0)
 | `personal_data.png` | 数据产物 | 情绪象限可视化图（每次更新覆盖） |
 | `stress_detection_model_arousal.pkl` | 模型 | Arousal 分类模型（备用，当前未在线调用） |
 | `stress_detection_model_valence.pkl` | 模型 | Valence 分类模型（备用，当前未在线调用） |
-| `breath.WAV` / `breath2.WAV` / `breath3.WAV` | 音频 | 呼吸训练引导音频 |
-| `start.WAV` | 音频 | 基线采集阶段的启动提示音 |
+| `music/breath.WAV` / `music/breath2.WAV` / `music/breath3.WAV` | 音频 | 呼吸训练引导音频 |
+| `music/start.WAV` / `music/startdemo.wav` / `music/success.WAV` / `music/failure.wav` | 音频 | 启动、配网成功和配网失败提示音 |
 | `around-front-master/` | 前端 | React 情绪可视化前端（见前端 README） |
 
 ---

@@ -11,6 +11,8 @@ from fsm import FSM
 from hall import hall
 from rknn_inference import RKNNEmotionClassifier
 
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+
 
 def _seconds_until_next_run(hour=3, minute=0):
     """返回距离下次执行时间（默认每天 03:00）的秒数。"""
@@ -266,7 +268,7 @@ class dot():
                             # self.hall.write_string('coil_flag=1')
                              #这里改成sleep 5
                             self.hall.write_string('platform_up')
-                            # self.music('start.WAV', interrupt=False, max_duration=10)
+                            # self.music('music/start.WAV', interrupt=False, max_duration=10)
                             time.sleep(4)
                     elif self.hall.hall_value[-1] >= 0 and self.hall.hall_value[-1] <= 100:
                         if self.is_levitating== True:
@@ -338,7 +340,7 @@ class dot():
         time.sleep(0.5)
         self.ble.shake_sync(4)
         self.music(
-            'breath3.WAV',
+            'music/breath3.WAV',
             max_duration=180,
             loops=5,
             tick_callback=self.print_current_emotion,
@@ -393,6 +395,8 @@ class dot():
             tick_callback: 播放期间定时执行的回调
             tick_interval: 回调执行间隔（秒）
         """
+        if not os.path.isabs(sound_file):
+            sound_file = os.path.join(APP_DIR, sound_file)
         pygame.mixer.music.load(sound_file)
         pygame.mixer.music.play(loops=loops)
 
@@ -418,7 +422,7 @@ class dot():
         self.ble.mode_sync(6)
         self.le = False
         self.is_levitating = False
-        self.music('start.WAV', max_duration=10)
+        self.music('music/start.WAV', max_duration=10)
         self.le = True
         self.ble.mode_sync(3)
 
