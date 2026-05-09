@@ -628,6 +628,8 @@ class WifiService(Service):
             self.send_log(
                 f"Active WiFi scan {scan_count}/{scan_limit} for SSID: {ssid}")
             self.enable_wifi_radio(nmcli)
+            self.scan_wifi(nmcli)
+            time.sleep(1)
             if self.ssid_visible(nmcli, ssid):
                 self.send_log(f"SSID found: {ssid}")
                 return True
@@ -646,10 +648,22 @@ class WifiService(Service):
 
         return True
 
+    def scan_wifi(self, nmcli):
+        try:
+            result = subprocess.run(
+                [nmcli, 'device', 'wifi', 'rescan'],
+                capture_output=True,
+                text=True,
+                timeout=15)
+        except (subprocess.TimeoutExpired, OSError):
+            return False
+
+        return result.returncode == 0
+
     def ssid_visible(self, nmcli, ssid):
         try:
             result = subprocess.run(
-                [nmcli, '-g', 'SSID', 'device', 'wifi', 'list', '--rescan', 'yes'],
+                [nmcli, '-g', 'SSID', 'device', 'wifi', 'list', '--rescan', 'no'],
                 capture_output=True,
                 text=True,
                 timeout=10)
