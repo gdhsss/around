@@ -516,21 +516,18 @@ class WifiService(Service):
             self.send_log(f"Warning: {label} sound not found: {sound_file}")
             return
 
-        aplay = shutil.which('aplay')
-        if not aplay:
-            self.send_log("Warning: aplay not found, cannot play sound")
-            return
-
         try:
-            subprocess.run(
-                [aplay, sound_file],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=10)
+            import pygame
+
+            pygame.mixer.init()
+            pygame.mixer.music.load(sound_file)
+            pygame.mixer.music.play()
+            deadline = time.time() + 10
+            while pygame.mixer.music.get_busy() and time.time() < deadline:
+                time.sleep(0.05)
+            pygame.mixer.music.stop()
             self.send_log(f"Played {label} sound: {sound_file}")
-        except subprocess.TimeoutExpired:
-            self.send_log(f"Warning: timed out playing {label} sound: {sound_file}")
-        except OSError as exc:
+        except Exception as exc:
             self.send_log(f"Warning: failed to play {label} sound: {exc}")
 
     def play_success_sound(self):

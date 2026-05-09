@@ -39,11 +39,19 @@ fi
 # amixer -c 0 sset 'Headphone' off
 # sleep 2
 
-if command -v aplay >/dev/null 2>&1 && [ -f music/startdemo.wav ]; then
-    aplay music/startdemo.wav
-else
-    echo "警告: 无法播放 music/startdemo.wav，未找到 aplay 或音频文件"
-fi
+python - <<'PY' || echo "警告: 无法播放 music/startdemo.wav"
+import time
+import pygame
+
+sound = 'music/startdemo.wav'
+pygame.mixer.init()
+pygame.mixer.music.load(sound)
+pygame.mixer.music.play()
+deadline = time.time() + 10
+while pygame.mixer.music.get_busy() and time.time() < deadline:
+    time.sleep(0.05)
+pygame.mixer.music.stop()
+PY
 
 # 运行主程序
 python demo.py
