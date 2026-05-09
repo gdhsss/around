@@ -27,6 +27,8 @@ from random import randint
 mainloop = None
 exit_requested = False
 DEFAULT_WIFI_SCAN_LIMIT = 2
+DEFAULT_WIFI_SCAN_SETTLE_TIMEOUT = 5
+DEFAULT_WIFI_SCAN_SETTLE_INTERVAL = 1
 DEFAULT_SUCCESS_EXIT_DELAY_MS = 1500
 DEFAULT_SUCCESS_SOUND_FILE = 'music/success.WAV'
 DEFAULT_FAILURE_SOUND_FILE = 'music/failure.wav'
@@ -623,16 +625,26 @@ class WifiService(Service):
     def wait_for_ssid(self, nmcli, ssid):
         self.send_log(f"Scanning WiFi for SSID: {ssid}")
         scan_limit = min(2, max(1, env_int('BLE_WIFI_SCAN_LIMIT', DEFAULT_WIFI_SCAN_LIMIT)))
+        settle_timeout = max(
+            1,
+            env_int('BLE_WIFI_SCAN_SETTLE_TIMEOUT', DEFAULT_WIFI_SCAN_SETTLE_TIMEOUT))
+        settle_interval = max(
+            1,
+            env_int('BLE_WIFI_SCAN_SETTLE_INTERVAL', DEFAULT_WIFI_SCAN_SETTLE_INTERVAL))
 
         for scan_count in range(1, scan_limit + 1):
             self.send_log(
                 f"Active WiFi scan {scan_count}/{scan_limit} for SSID: {ssid}")
             self.enable_wifi_radio(nmcli)
-            self.scan_wifi(nmcli)
-            time.sleep(1)
-            if self.ssid_visible(nmcli, ssid):
-                self.send_log(f"SSID found: {ssid}")
-                return True
+            if not self.scan_wifi(nmcli):
+                self.send_log(f"Warning: active WiFi scan {scan_count} failed")
+
+            deadline = time.time() + settle_timeout
+            while time.time() < deadline:
+                if self.ssid_visible(nmcli, ssid):
+                    self.send_log(f"SSID found: {ssid}")
+                    return True
+                time.sleep(settle_interval)
 
         return False
 
@@ -655,7 +667,16 @@ class WifiService(Service):
                 capture_output=True,
                 text=True,
                 timeout=15)
-        except (subprocess.TimeoutExpired, OSError):
+        except subprocess.TimeoutExpired:
+            self.send_log("Warning: nmcli WiFi rescan timed out")
+            return False
+        except OSError as exc:
+            self.send_log(f"Warning: failed to run nmcli WiFi rescan: {exc}")
+            return False
+
+        if result.returncode != 0:
+            output = (result.stdout or result.stderr or '').strip()
+            self.send_log(f"Warning: nmcli WiFi rescan failed: {output}")
             return False
 
         return result.returncode == 0
@@ -667,13 +688,25 @@ class WifiService(Service):
                 capture_output=True,
                 text=True,
                 timeout=10)
-        except (subprocess.TimeoutExpired, OSError):
+        except subprocess.TimeoutExpired:
+            self.send_log("Warning: nmcli WiFi list timed out")
+            return False
+        except OSError as exc:
+            self.send_log(f"Warning: failed to run nmcli WiFi list: {exc}")
             return False
 
         if result.returncode != 0:
+            output = (result.stdout or result.stderr or '').strip()
+            self.send_log(f"Warning: nmcli WiFi list failed: {output}")
             return False
 
-        return any(line.strip() == ssid for line in result.stdout.splitlines())
+        visible_ssids = [line.strip() for line in result.stdout.splitlines()]
+        if any(visible_ssid == ssid for visible_ssid in visible_ssids):
+            return True
+
+        self.send_log(
+            f"SSID not in current scan result: {ssid}; visible_count={len(visible_ssids)}")
+        return False
 
     def wait_for_current_ip(self, nmcli=None, timeout=10):
         deadline = time.time() + timeout
