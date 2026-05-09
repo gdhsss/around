@@ -26,7 +26,7 @@ from random import randint
  
 mainloop = None
 exit_requested = False
-DEFAULT_WIFI_RESCAN_LIMIT = 1
+DEFAULT_WIFI_SCAN_LIMIT = 2
 DEFAULT_SUCCESS_EXIT_DELAY_MS = 1500
 DEFAULT_SUCCESS_SOUND_FILE = 'music/success.WAV'
 DEFAULT_FAILURE_SOUND_FILE = 'music/failure.wav'
@@ -583,10 +583,6 @@ class WifiService(Service):
             self.fail_wifi_connection(err_msg)
             return
 
-        if not self.ensure_wifi_profile(nmcli, ssid, password):
-            self.send_log(
-                f"Warning: failed to save WiFi profile for {ssid} before scan")
-
         if not self.wait_for_ssid(nmcli, ssid):
             err_msg = f"Error: WiFi SSID '{ssid}' not found after scan"
             self.fail_wifi_connection(err_msg)
@@ -627,91 +623,15 @@ class WifiService(Service):
             err_msg = f"Error: WiFi connection failed for {ssid}: {output}"
             self.fail_wifi_connection(err_msg)
 
-    def ensure_wifi_profile(self, nmcli, ssid, password):
-        con_name = self.wifi_profile_name(ssid)
-
-        try:
-            existing = subprocess.run(
-                [nmcli, '-t', '-f', 'NAME', 'connection', 'show', con_name],
-                capture_output=True,
-                text=True,
-                timeout=5)
-        except (subprocess.TimeoutExpired, OSError) as exc:
-            self.send_log(f"Warning: failed to check WiFi profile: {exc}")
-            return False
-
-        if existing.returncode != 0:
-            try:
-                created = subprocess.run(
-                    [
-                        nmcli, 'connection', 'add',
-                        'type', 'wifi',
-                        'ifname', '*',
-                        'con-name', con_name,
-                        'ssid', ssid,
-                    ],
-                    capture_output=True,
-                    text=True,
-                    timeout=10)
-            except (subprocess.TimeoutExpired, OSError) as exc:
-                self.send_log(f"Warning: failed to create WiFi profile: {exc}")
-                return False
-
-            if created.returncode != 0:
-                output = (created.stdout or created.stderr or '').strip()
-                self.send_log(f"Warning: failed to create WiFi profile: {output}")
-                return False
-
-        modify_cmd = [
-            nmcli, 'connection', 'modify', con_name,
-            'connection.autoconnect', 'yes',
-            'connection.autoconnect-priority', '100',
-            '802-11-wireless.ssid', ssid,
-        ]
-        if password:
-            modify_cmd.extend([
-                '802-11-wireless-security.key-mgmt', 'wpa-psk',
-                '802-11-wireless-security.psk', password,
-            ])
-
-        try:
-            modified = subprocess.run(
-                modify_cmd,
-                capture_output=True,
-                text=True,
-                timeout=10)
-        except (subprocess.TimeoutExpired, OSError) as exc:
-            self.send_log(f"Warning: failed to update WiFi profile: {exc}")
-            return False
-
-        if modified.returncode != 0:
-            output = (modified.stdout or modified.stderr or '').strip()
-            self.send_log(f"Warning: failed to update WiFi profile: {output}")
-            return False
-
-        self.send_log(f"WiFi profile saved for SSID: {ssid}")
-        return True
-
-    def wifi_profile_name(self, ssid):
-        safe_ssid = ''.join(
-            char if char.isalnum() or char in (' ', '_', '-') else '_'
-            for char in ssid)
-        safe_ssid = safe_ssid.strip() or 'wifi'
-        return f"ble-{safe_ssid}"[:128]
-
     def wait_for_ssid(self, nmcli, ssid):
         self.send_log(f"Scanning WiFi for SSID: {ssid}")
-        rescan_limit = max(0, env_int('BLE_WIFI_RESCAN_LIMIT', DEFAULT_WIFI_RESCAN_LIMIT))
+        scan_limit = min(2, max(1, env_int('BLE_WIFI_SCAN_LIMIT', DEFAULT_WIFI_SCAN_LIMIT)))
 
-        if self.ssid_visible(nmcli, ssid, rescan=False):
-            self.send_log(f"SSID found: {ssid}")
-            return True
-
-        for rescan_count in range(1, rescan_limit + 1):
+        for scan_count in range(1, scan_limit + 1):
             self.send_log(
-                f"Active WiFi rescan {rescan_count}/{rescan_limit} for SSID: {ssid}")
+                f"Active WiFi scan {scan_count}/{scan_limit} for SSID: {ssid}")
             self.enable_wifi_radio(nmcli)
-            if self.ssid_visible(nmcli, ssid, rescan=True):
+            if self.ssid_visible(nmcli, ssid):
                 self.send_log(f"SSID found: {ssid}")
                 return True
 
@@ -729,11 +649,10 @@ class WifiService(Service):
 
         return True
 
-    def ssid_visible(self, nmcli, ssid, rescan=False):
-        rescan_value = 'yes' if rescan else 'no'
+    def ssid_visible(self, nmcli, ssid):
         try:
             result = subprocess.run(
-                [nmcli, '-g', 'SSID', 'device', 'wifi', 'list', '--rescan', rescan_value],
+                [nmcli, '-g', 'SSID', 'device', 'wifi', 'list', '--rescan', 'yes'],
                 capture_output=True,
                 text=True,
                 timeout=10)
