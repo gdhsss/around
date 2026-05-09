@@ -20,12 +20,12 @@
 #     bluetoothctl show 2>/dev/null || echo "警告: 蓝牙适配器可能未正确挂载"
 # fi
 
-# 先运行蓝牙配网服务。手机端向 WiFi 配置特征值写入 "exit" 或十六进制 "65786974" 后，
-# ble_server.py 会退出，脚本再继续进入 demo.py。
+# 先运行蓝牙配网服务。配网成功并发送 IP 状态后，ble_server.py 会自动退出；
+# 手机端也可以向 WiFi 配置特征值写入 "exit" 或十六进制 "65786974" 手动退出。
 python ble_server.py
 ble_status=$?
 if [ "$ble_status" -ne 0 ]; then
-    echo "ble_server.py 未正常收到 exit，停止启动 demo.py (exit code: $ble_status)"
+    echo "ble_server.py 未正常完成配网或收到 exit，停止启动 demo.py (exit code: $ble_status)"
     exit "$ble_status"
 fi
 

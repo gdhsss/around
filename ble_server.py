@@ -29,6 +29,7 @@ exit_requested = False
 DEFAULT_WIFI_SCAN_TIMEOUT = 15
 DEFAULT_WIFI_SCAN_INTERVAL = 3
 DEFAULT_WIFI_RESCAN_LIMIT = 1
+DEFAULT_SUCCESS_EXIT_DELAY_MS = 1500
  
 BLUEZ_SERVICE_NAME = 'org.bluez'
 GATT_MANAGER_IFACE = 'org.bluez.GattManager1'
@@ -492,6 +493,19 @@ class WifiService(Service):
         self.send_log(message)
         GLib.idle_add(request_ble_server_exit)
 
+    def request_exit_after_success(self, ssid, delay_ms=None):
+        if delay_ms is None:
+            delay_ms = max(
+                0,
+                env_int(
+                    'BLE_SUCCESS_EXIT_DELAY_MS',
+                    DEFAULT_SUCCESS_EXIT_DELAY_MS))
+        message = (
+            f"WiFi provisioning succeeded for {ssid}, "
+            f"stopping BLE server {delay_ms}ms after IP status update")
+        self.send_log(message)
+        GLib.timeout_add(delay_ms, request_ble_server_exit)
+
     def save_wifi_config(self, raw, ssid, password):
         self.ssid_bytes = bytearray(ssid.encode('utf-8'))
         self.password_bytes = bytearray(password.encode('utf-8'))
@@ -565,6 +579,7 @@ class WifiService(Service):
             if ip_address:
                 self.update_status(True, ip_address)
                 self.send_log(f"WiFi connected: {ssid}, ip={ip_address}")
+                self.request_exit_after_success(ssid)
             else:
                 err_msg = f"Error: WiFi connected but no IPv4 address found for {ssid}"
                 self.update_status(False, err_msg)
