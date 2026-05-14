@@ -118,16 +118,16 @@ class dot():
 
         states = [
             State(name='booting'),
-            State(name='baseline', on_enter=['_enter_baseline']),
+            State(name='baseline', on_enter=['_enter_baseline'], on_exit=['stop_music']),
             State(name='waiting', on_enter=['_enter_waiting']),
-            State(name='engaged', on_enter=['_enter_engaged'], on_exit=['stop_interaction']),
-            State(name='guiding_fatigue', on_enter=['_enter_guiding_fatigue'], on_exit=['stop_interaction']),
-            State(name='guiding_mode1', on_enter=['_enter_guiding_mode1'], on_exit=['stop_interaction']),
-            State(name='guiding_mode2', on_enter=['_enter_guiding_mode2'], on_exit=['stop_interaction']),
-            State(name='guiding_mode3', on_enter=['_enter_guiding_mode3'], on_exit=['stop_interaction']),
-            State(name='desk_idle', on_enter=['_enter_desk_idle_mode'], on_exit=['stop_interaction']),
+            State(name='engaged', on_enter=['_enter_engaged']),
+            State(name='guiding_fatigue', on_enter=['_enter_guiding_fatigue'], on_exit=['stop_music']),
+            State(name='guiding_mode1', on_enter=['_enter_guiding_mode1']),
+            State(name='guiding_mode2', on_enter=['_enter_guiding_mode2']),
+            State(name='guiding_mode3', on_enter=['_enter_guiding_mode3']),
+            State(name='desk_idle', on_enter=['_enter_desk_idle_mode']),
             State(name='standby', on_enter=['_enter_standby']),
-            State(name='breathing_444', on_enter=['_enter_breathing_444'], on_exit=['stop_interaction']),
+            State(name='breathing_444', on_enter=['_enter_breathing_444']),
         ]
 
         transitions = [
@@ -209,7 +209,6 @@ class dot():
                 if self.is_here and self.state == 'waiting':
                     self.person_detected()
                 if (not self.is_here) and self.state in ['engaged', 'guiding_fatigue', 'guiding_mode1', 'guiding_mode2', 'guiding_mode3']:
-                    # stop_interaction 由 on_exit 自动调用
                     self.lost_person()
             time.sleep(2)
 
@@ -264,7 +263,9 @@ class dot():
                             and 300 <= self.hall.hall_value[-2] <= 1000
                         ):
                         if self.state != 'standby' and self.state != 'breathing_444':
-                            self.is_levitating = True
+                            if not self.is_levitating:
+                                self.ble.color_sync(78, 58, 158)
+                                self.is_levitating = True
                             # self.hall.write_string('coil_flag=1')
                              #这里改成sleep 5
                             self.hall.write_string('platform_up')
@@ -351,7 +352,7 @@ class dot():
         time.sleep(0.5)
         self.ble.shake_sync(0)
         time.sleep(0.5)
-        # s=1 由 on_exit 的 stop_interaction 处理
+        # 仅 standby 会进入省电状态
 
         if self.state == 'guiding_fatigue':
             self.guide_finished()
@@ -373,10 +374,12 @@ class dot():
         print(f"[emotion] {emotion}")
         return emotion
 
+    def stop_music(self,):
+        pygame.mixer.music.stop() # 停止音乐
 
     def stop_interaction(self,):
         time.sleep(1)
-        pygame.mixer.music.stop() # 停止音乐
+        self.stop_music()
         self.ble.mode_sync(3)#关灯
         time.sleep(0.5)
         self.ble.shake_sync(0)#关震动
@@ -519,7 +522,6 @@ class dot():
             #     self.enter_breathing_444()
             #     return
             if not self.is_here:
-                # stop_interaction 由 on_exit 自动调用
                 self.lost_person()
                 return
             time.sleep(1)
@@ -563,8 +565,7 @@ class dot():
                         self.idle_waiting()
                     return
                 time.sleep(1)
-        # after 5 minutes of stillness, fully stop outputs
-        # stop_interaction 由 on_exit 自动调用
+        # after 5 minutes of stillness, enter standby where outputs are stopped
         self.idle_mode_running = False
         self._mark_interaction()
         if self.state == 'desk_idle':
@@ -663,7 +664,6 @@ class dot():
             while True:
                 time.sleep(1)
         except KeyboardInterrupt:
-            self.stop_interaction()
             self.fsm.stop()
 
 
