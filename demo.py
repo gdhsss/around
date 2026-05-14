@@ -265,7 +265,7 @@ class dot():
                         if self.state != 'standby' and self.state != 'breathing_444':
                             if not self.is_levitating:
                                 self.ble.color_sync(78, 58, 158)
-                                self.is_levitating = True
+                            self.is_levitating = True
                             # self.hall.write_string('coil_flag=1')
                              #这里改成sleep 5
                             self.hall.write_string('platform_up')
@@ -348,8 +348,8 @@ class dot():
             tick_interval=5.0,
         )
         print("breath guide finished")
-        self.ble.mode_sync(3)
-        time.sleep(0.5)
+        # self.ble.mode_sync(3)
+        # time.sleep(0.5)
         self.ble.shake_sync(0)
         time.sleep(0.5)
         # 仅 standby 会进入省电状态
