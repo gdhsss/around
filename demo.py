@@ -620,11 +620,12 @@ class dot():
         self.ble.message_sync('s=0')  # 进入非省电状态
         time.sleep(0.5)
         self.ble.message_sync('m=1')
-        time.sleep(8)
+        # time.sleep(8)
         # TODO: 在这里添加444呼吸模式的具体行为
         self.hall.write_string('platform_breath_open')
         time.sleep(52)
         self.hall.write_string('platform_breath_close')
+        self.ble.message_sync('m=3')
         # self.hall.write_string('platform_up')
         # 444呼吸模式完成后，返回 engaged 状态
         if self.state == 'breathing_444':
