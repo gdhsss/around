@@ -427,6 +427,7 @@ class BLE():
             r: 红色值 (0-255)
             g: 绿色值 (0-255)
             b: 蓝色值 (0-255)
+            h: 亮度值 (0-255) #TODO待处理
         """
         if self.client and self.client.is_connected:
             command = f'c={r},{g},{b}\n'.encode('ascii')

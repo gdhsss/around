@@ -543,7 +543,7 @@ class dot():
         while self.state == 'desk_idle' and (time.time() - idle_start) < 300 and not self.is_levitating and self.is_here:
             # gentle pulse every 30s 振动一下 多个指令合并触发效果
             #TODO 待修改-60s振动一下（非底座待机模式）
-            self.ble.shake_sync(3)
+            self.ble.shake_sync(6)# v=3 -> v=6
             time.sleep(0.5)
             self.ble.shake_sync(0)
             for _ in range(30):
@@ -587,7 +587,7 @@ class dot():
         # self.ble.mode_sync(4)  # orange fast flow
         # time.sleep(0.5)
         # self.ble.shake_sync(3)
-        self.ble.message_sync("s=0\nm=4\nv=3")
+        self.ble.message_sync("s=0\r\nm=4\r\nv=3\r\n")
         while not self.is_levitating and (time.time() - start) < duration and self.state == 'guiding_mode3':
             time.sleep(0.25)
         self.ble.shake_sync(0)
