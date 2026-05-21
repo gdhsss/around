@@ -237,7 +237,7 @@ class dot():
                 else:
                     self.ppg_touch_consecutive_hits = 0
 
-                if self.ppg_touch_consecutive_hits >= 3:
+                if self.ppg_touch_consecutive_hits >= 6:
                     self.ppg_touch_consecutive_hits = 0
                     if self.state in self.ppg_touch_transition_states:
                         print(f'[PPG触摸检测] enter guiding_fatigue from {self.state}')
@@ -292,13 +292,14 @@ class dot():
         # if self.is_levitating:
         #     self.guide_finished()
         #     return
-        self.ble.message_sync('s=0')  # 进入非省电状态
-        time.sleep(0.5)
-        duration = 10
+        # self.ble.message_sync('s=0')  # 进入非省电状态
+        # time.sleep(0.5)
+        duration = 8.0
         start = time.time()
-        self.ble.mode_sync(7)  # warm yellow flash
-        time.sleep(0.5)
-        self.ble.shake_sync(2)
+        # self.ble.mode_sync(7)  # warm yellow flash
+        # time.sleep(0.5)
+        # self.ble.shake_sync(2)
+        self.ble.message_sync('s=0\r\nm=7\r\nv=2\r\n')#m=7随机闪烁
         while not self.is_levitating and (time.time() - start) < duration and self.state == 'guiding_mode1':
             time.sleep(0.5)
         self.ble.shake_sync(0)
@@ -313,13 +314,14 @@ class dot():
 
     def mode2(self):
         print('mode2')
-        self.ble.message_sync('s=0')  # 进入非省电状态
-        time.sleep(0.5)
+        # self.ble.message_sync('s=0')  # 进入非省电状态
+        # time.sleep(0.5)
         duration = 8.0
         start = time.time()
-        self.ble.mode_sync(2)  # blue-purple slow flow
-        time.sleep(0.5)
-        self.ble.shake_sync(1)
+        # self.ble.mode_sync(2)  # blue-purple slow flow
+        # time.sleep(0.5)
+        # self.ble.shake_sync(1)
+        self.ble.message_sync('s=0\r\nm=2\r\nv=1\r\n')#TODO v=1待修改-提供指令-周工
         while not self.is_levitating and (time.time() - start) < duration and self.state == 'guiding_mode2':
             time.sleep(0.5)
         self.ble.shake_sync(0)
@@ -335,11 +337,12 @@ class dot():
     def fatigue_breath_guide(self):
         print('start breath guide')
         time.sleep(0.2)
-        self.ble.message_sync('s=0')
-        time.sleep(0.5)
-        self.ble.mode_sync(1)
-        time.sleep(0.5)
-        self.ble.shake_sync(4)
+        # self.ble.message_sync('s=0')
+        # time.sleep(0.5)
+        # self.ble.mode_sync(1)
+        # time.sleep(0.5)
+        # self.ble.shake_sync(4)
+        self.ble.message_sync('s=0\r\nm=1\r\nv=5\r\n')
         self.music(
             'music/breath3.WAV',
             max_duration=180,
@@ -481,7 +484,7 @@ class dot():
 
             if not self.is_levitating:
                 print('start mode monitoring')
-                time.sleep(30)#sleep 30
+                time.sleep(6)#sleep 30
                 if self.state != 'engaged':
                     return
                 if self.fsm.ppg_device.heartrate != 0:
@@ -493,19 +496,19 @@ class dot():
                     time.sleep(0.5)
                 while self.state == 'engaged' and not self.is_levitating:
                     print('start inspiration monitoring')
-                    if len(self.ble.gyroscope) < 2:
+                    if len(self.ble.gyroscope) < 5:
                         time.sleep(0.5)
                         continue
-                    if self.ble.gyroscope[-1] == 1 and self.ble.gyroscope[-2] == 1:
+                    if set(self.ble.gyroscope[-5:]) == {1}:
                         self.need_mode1()
                         return
-                    elif self.ble.gyroscope[-1] == 2 and self.ble.gyroscope[-2] == 2:
+                    elif set(self.ble.gyroscope[-5:]) == {2}:
                         self.need_mode2()
                         return
-                    elif self.ble.gyroscope[-1] == 3 and self.ble.gyroscope[-2] == 3:
+                    elif set(self.ble.gyroscope[-5:]) == {3}:
                         self.need_mode3()
                         return
-                    elif self.ble.gyroscope[-1] == 0 and self.ble.gyroscope[-2] == 0:
+                    elif set(self.ble.gyroscope[-5:]) == {0}:
                         idle_elapsed = time.time() - self.last_interaction_ts
                         print(f'idle elapsed: {idle_elapsed}s')
                         if idle_elapsed > 10 and not self.idle_mode_running:
@@ -539,6 +542,7 @@ class dot():
         idle_start = time.time()
         while self.state == 'desk_idle' and (time.time() - idle_start) < 300 and not self.is_levitating and self.is_here:
             # gentle pulse every 30s 振动一下 多个指令合并触发效果
+            #TODO 待修改-60s振动一下（非底座待机模式）
             self.ble.shake_sync(3)
             time.sleep(0.5)
             self.ble.shake_sync(0)
@@ -549,11 +553,11 @@ class dot():
                     if gyro_val1 != 0 and gyro_val2 != 0:
                         self._mark_interaction()
                         self.idle_mode_running = False
-                        if gyro_val1 == 1 and gyro_val2 == 1:
+                        if set(self.ble.gyroscope[-5:]) == {1}:
                             self.need_mode1()
-                        elif gyro_val1 == 2 and gyro_val2 == 2:
+                        elif set(self.ble.gyroscope[-5:]) == {2}:
                             self.need_mode2()
-                        elif gyro_val1 == 3 and gyro_val2 == 3:
+                        elif set(self.ble.gyroscope[-5:]) == {3}:
                             self.need_mode3()
                         else:
                             if self.state == 'desk_idle':
@@ -576,13 +580,14 @@ class dot():
 
     def mode3(self):
         print('mode3: intense shake response')
-        self.ble.message_sync('s=0')  # 进入非省电状态
-        time.sleep(0.5)
-        duration = 12.0
+        # self.ble.message_sync('s=0')  # 进入非省电状态
+        # time.sleep(0.5)
+        duration = 10.0
         start = time.time()
-        self.ble.mode_sync(4)  # orange fast flow
-        time.sleep(0.5)
-        self.ble.shake_sync(3)
+        # self.ble.mode_sync(4)  # orange fast flow
+        # time.sleep(0.5)
+        # self.ble.shake_sync(3)
+        self.ble.message_sync("s=0\nm=4\nv=3")
         while not self.is_levitating and (time.time() - start) < duration and self.state == 'guiding_mode3':
             time.sleep(0.25)
         self.ble.shake_sync(0)
@@ -617,9 +622,12 @@ class dot():
         print('[444呼吸模式] Breathing 444 mode started')
 
         time.sleep(0.5)
-        self.ble.message_sync('s=0')  # 进入非省电状态
-        time.sleep(0.5)
-        self.ble.message_sync('m=1')
+        # self.ble.message_sync('s=0')  # 进入非省电状态
+        # time.sleep(0.5)
+        # self.ble.message_sync('m=1')
+        # 合并指令
+        self.ble.message_sync('s=0\r\nm=1\r\n')
+
         # time.sleep(8)
         # TODO: 在这里添加444呼吸模式的具体行为
         self.hall.write_string('platform_breath_open')
@@ -639,6 +647,9 @@ class dot():
             # 只有在 engaged 状态才能进入444呼吸模式
             if self.state == 'engaged':
                 self.enter_breathing_444()
+            elif command == 'other':
+                print(1)
+                #TODO 检测电量或者其他
             else:
                 print(f'[444呼吸模式] Cannot enter breathing 444 mode from state: {self.state}, must be in engaged state')
 
