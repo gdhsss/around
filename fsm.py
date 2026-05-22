@@ -57,7 +57,7 @@ class FSM():
                 self.data['spo2'].append(self.ppg_device.blood_oxygen)
         
         # 从Radar获取数据   
-        if self.data_source == 'radar' or self.data_source == 'both':
+        if (self.data_source == 'radar' or self.data_source == 'both') and self.radar:
             if self.radar.HF is not None:
                 self.data['HF'].append(self.radar.HF)
             if self.radar.LF is not None:
@@ -98,8 +98,12 @@ class FSM():
         
         # 启动雷达相关线程（只有在基线采集时没有启动的情况下才启动）
         if self.radar:
-            self.radar.connect()    
-            self.radar.start_continuous_reading()
+            try:
+                self.radar.connect()
+                self.radar.start_continuous_reading()
+            except Exception as e:
+                print(f"[WARN] 雷达不可用，已跳过雷达数据源: {e}")
+                self.radar = None
         
         # 启动PPG相关线程
         if self.ppg_device:
