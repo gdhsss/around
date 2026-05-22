@@ -648,12 +648,13 @@ class dot():
         # time.sleep(0.5)
         # self.ble.message_sync('m=1')
         # 合并指令
-        self.ble.message_sync('s=0\r\nm=1\r\n')
-
-        # time.sleep(8)
-        # TODO: 在这里添加444呼吸模式的具体行为
         self.hall.write_string('platform_breath_open')
-        time.sleep(52)
+
+        time.sleep(4)
+        self.ble.message_sync('s=0\r\nm=1\r\n')
+        # TODO: 在这里添加444呼吸模式的具体行为
+        
+        time.sleep(60)
         self.hall.write_string('platform_breath_close')
         self.ble.message_sync('m=3')
         # self.hall.write_string('platform_up')
