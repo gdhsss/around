@@ -90,7 +90,7 @@ def _get_ppg_saver():
 class dot():
     def __init__(self, data_source='both'):
         ppg_saver = _get_ppg_saver()
-        self.ble = BLE(device_name="demo260206", ppg_saver=ppg_saver)
+        self.ble = BLE(device_name="NEW-GUI-88", ppg_saver=ppg_saver)
         self.fsm = FSM(data_source=data_source, enable_visualization=True, viz_port=5000, ble_instance=self.ble,
                        radar_hr_saver=ppg_saver)
         self.ppg_touch_trigger_states = {
