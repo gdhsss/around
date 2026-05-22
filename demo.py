@@ -547,22 +547,24 @@ class dot():
             time.sleep(0.5)
             self.ble.shake_sync(0)
             for _ in range(30):
-                if self.ble.gyroscope:
-                    gyro_val1 = self.ble.gyroscope[-1] #摇一摇--振动传感器  0/静置 1/轻微 2/中度 3/重度  取最近两次给判断容错
-                    gyro_val2 = self.ble.gyroscope[-2] #摇一摇--振动传感器
-                    if gyro_val1 != 0 and gyro_val2 != 0:
-                        self._mark_interaction()
-                        self.idle_mode_running = False
-                        if set(self.ble.gyroscope[-5:]) == {1}:
-                            self.need_mode1()
-                        elif set(self.ble.gyroscope[-5:]) == {2}:
-                            self.need_mode2()
-                        elif set(self.ble.gyroscope[-5:]) == {3}:
-                            self.need_mode3()
-                        else:
-                            if self.state == 'desk_idle':
-                                self.idle_waiting() #进入等待模式 5分钟内
-                        return
+                if len(self.ble.gyroscope) < 5:
+                    time.sleep(0.5)
+                    continue
+
+                last_five = [self.ble.gyroscope[-1], self.ble.gyroscope[-2],
+                             self.ble.gyroscope[-3], self.ble.gyroscope[-4],
+                             self.ble.gyroscope[-5]]
+
+                if set(last_five) == {1}:
+                    self.need_mode1()
+                elif set(last_five) == {2}:
+                    self.need_mode2()
+                elif set(last_five) == {3}:
+                    self.need_mode3()
+                else:
+                    if self.state == 'desk_idle':
+                        self.idle_waiting() #进入等待模式 5分钟内
+                return
                 if self.is_levitating or self.state != 'desk_idle':
                     self.idle_mode_running = False
                     if self.state == 'desk_idle':
