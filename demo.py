@@ -499,16 +499,21 @@ class dot():
                     if len(self.ble.gyroscope) < 5:
                         time.sleep(0.5)
                         continue
-                    if set(self.ble.gyroscope[-5:]) == {1}:
+
+                    last_five = [self.ble.gyroscope[-1], self.ble.gyroscope[-2],
+                                 self.ble.gyroscope[-3], self.ble.gyroscope[-4],
+                                 self.ble.gyroscope[-5]]
+
+                    if set(last_five) == {1}:
                         self.need_mode1()
                         return
-                    elif set(self.ble.gyroscope[-5:]) == {2}:
+                    elif set(last_five) == {2}:
                         self.need_mode2()
                         return
-                    elif set(self.ble.gyroscope[-5:]) == {3}:
+                    elif set(last_five) == {3}:
                         self.need_mode3()
                         return
-                    elif set(self.ble.gyroscope[-5:]) == {0}:
+                    elif set(last_five) == {0}:
                         idle_elapsed = time.time() - self.last_interaction_ts
                         print(f'idle elapsed: {idle_elapsed}s')
                         if idle_elapsed > 10 and not self.idle_mode_running:
