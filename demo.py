@@ -513,13 +513,12 @@ class dot():
                     time.sleep(0.5)
                 while self.state == 'engaged' and not self.is_levitating:
                     print('start inspiration monitoring')
-                    if len(self.ble.gyroscope) < 5:
+                    if len(self.ble.gyroscope) < 3:
                         time.sleep(0.5)
                         continue
 
                     last_five = [self.ble.gyroscope[-1], self.ble.gyroscope[-2],
-                                 self.ble.gyroscope[-3], self.ble.gyroscope[-4],
-                                 self.ble.gyroscope[-5]]
+                                 self.ble.gyroscope[-3]]
 
                     if set(last_five) == {1}:
                         self.need_mode1()
@@ -569,13 +568,12 @@ class dot():
             time.sleep(0.5)
             self.ble.shake_sync(0)
             for _ in range(30):
-                if len(self.ble.gyroscope) < 5:
+                if len(self.ble.gyroscope) < 3:
                     time.sleep(0.5)
                     continue
 
                 last_five = [self.ble.gyroscope[-1], self.ble.gyroscope[-2],
-                             self.ble.gyroscope[-3], self.ble.gyroscope[-4],
-                             self.ble.gyroscope[-5]]
+                             self.ble.gyroscope[-3]]
 
                 if set(last_five) == {1}:
                     self.need_mode1()

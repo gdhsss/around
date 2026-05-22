@@ -25,12 +25,12 @@ cd "$SCRIPT_DIR" || exit 1
 
 # 先运行蓝牙配网服务。配网成功后，ble_server.py 会自动退出；
 # 手机端也可以向 WiFi 配置特征值写入 "exit" 或十六进制 "65786974" 手动退出。
-python ble_server.py
-ble_status=$?
-if [ "$ble_status" -ne 0 ]; then
-    echo "ble_server.py 未正常完成配网或收到 exit，停止启动 demo.py (exit code: $ble_status)"
-    exit "$ble_status"
-fi
+# python ble_server.py
+# ble_status=$?
+# if [ "$ble_status" -ne 0 ]; then
+#     echo "ble_server.py 未正常完成配网或收到 exit，停止启动 demo.py (exit code: $ble_status)"
+#     exit "$ble_status"
+# fi
 
 # kill -9 $(pidof rtk_hciattach) 2>/dev/null; echo 0 > /sys/class/rfkill/rfkill0/state; echo 0 > /proc/bluetooth/sleep/btwrite; sleep 1; echo 1 > /sys/class/rfkill/rfkill0/state; echo 1 > /proc/bluetooth/sleep/btwrite; sleep 1; rtk_hciattach -n -s 115200 /dev/ttyS8 rtk_h5 &
 # sleep 2
