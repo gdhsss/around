@@ -88,7 +88,7 @@ def _get_ppg_saver():
 
 
 class dot():
-    def __init__(self, data_source='both'):
+    def __init__(self, data_source='ppg'):
         ppg_saver = _get_ppg_saver()
         self.ble = BLE(device_name="demo260206", ppg_saver=ppg_saver)
         self.fsm = FSM(data_source=data_source, enable_visualization=True, viz_port=5000, ble_instance=self.ble,
@@ -159,13 +159,26 @@ class dot():
             queued=True,
         )
 
+    def _radar(self):
+        return getattr(self.fsm, 'radar', None)
+
     def waiting_to_start(self):
+        radar = self._radar()
+        if radar is None:
+            print('radar not available, skipping radar-based waiting check')
+            time.sleep(2)
+            self.is_here = True
+            if self.ble.is_connected:
+                print("BLE device connected successfully.")
+                print("light set to blue")
+            return
+
         start = time.time()
         while time.time() - start < 6:
-            if len(self.fsm.radar.heart_rate) > 0:
-                x = len(self.fsm.radar.heart_rate)
+            if len(radar.heart_rate) > 0:
+                x = len(radar.heart_rate)
                 time.sleep(2)
-                if len(self.fsm.radar.heart_rate) <= x:
+                if len(radar.heart_rate) <= x:
                     break
             print(f'past time:{time.time() - start}')
             time.sleep(2)
@@ -193,12 +206,16 @@ class dot():
         print('start monitor here')
         last_presence = None
         while 1:
-            # Use radar heartbeat freshness instead of deque length (len stops growing at maxlen).
-            last_hr_ts = getattr(self.fsm.radar, '_last_hr_time', 0)
-            fresh = (time.time() - last_hr_ts) < 8  # consider present if new HR within 8s
+            radar = self._radar()
+            if radar is not None:
+                # Use radar heartbeat freshness instead of deque length (len stops growing at maxlen).
+                last_hr_ts = getattr(radar, '_last_hr_time', 0)
+                fresh = (time.time() - last_hr_ts) < 8  # consider present if new HR within 8s
+            else:
+                fresh = True
 
-            # Presence is intentionally forced on in this deployment mode.
-            self.is_here = True
+            # Without radar hardware, keep the flow moving as if a person is present.
+            self.is_here = fresh
             if self.is_here:
                 print('some one is here')
             else:
@@ -687,7 +704,7 @@ class dot():
 
 
 def main():
-    Fatigue = dot(data_source = 'both')
+    Fatigue = dot(data_source = 'ppg')
     Fatigue.main()
 
 if __name__ == "__main__":
