@@ -254,7 +254,7 @@ class dot():
                 else:
                     self.ppg_touch_consecutive_hits = 0
 
-                if self.ppg_touch_consecutive_hits >= 6:
+                if self.ppg_touch_consecutive_hits >= 2:
                     self.ppg_touch_consecutive_hits = 0
                     if self.state in self.ppg_touch_transition_states:
                         print(f'[PPG触摸检测] enter guiding_fatigue from {self.state}')
