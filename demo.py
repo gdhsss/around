@@ -504,13 +504,13 @@ class dot():
                 time.sleep(6)#sleep 30
                 if self.state != 'engaged':
                     return
-                if self.fsm.ppg_device.heartrate != 0:
-                    self.need_fatigue()
-                    return
+                # if self.fsm.ppg_device.heartrate != 0:
+                #     self.need_fatigue()
+                #     return
                 self._mark_interaction()
-                if not self.is_levitating:
-                    self.ble.mode_sync(2)
-                    time.sleep(0.5)
+                # if not self.is_levitating:
+                #     self.ble.mode_sync(2)
+                #     time.sleep(0.5)
                 while self.state == 'engaged' and not self.is_levitating:
                     print('start inspiration monitoring')
                     if len(self.ble.gyroscope) < 3:
