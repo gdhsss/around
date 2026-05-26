@@ -512,7 +512,7 @@ class dot():
                 #     self.ble.mode_sync(2)
                 #     time.sleep(0.5)
                 while self.state == 'engaged' and not self.is_levitating:
-                    print('start inspiration monitoring')
+                    # print('start inspiration monitoring')
                     if len(self.ble.gyroscope) < 3:
                         time.sleep(0.5)
                         continue
@@ -532,7 +532,7 @@ class dot():
                     elif set(last_five) == {0}:
                         idle_elapsed = time.time() - self.last_interaction_ts
                         print(f'idle elapsed: {idle_elapsed}s')
-                        if idle_elapsed > 10 and not self.idle_mode_running:
+                        if idle_elapsed > 10: #and not self.idle_mode_running:
                             self.enter_idle()
                             return
                         if idle_elapsed <= 10:
@@ -561,7 +561,7 @@ class dot():
         time.sleep(0.5)
         self.ble.color_sync(200, 220, 255)  # soft white steady
         idle_start = time.time()
-        while self.state == 'desk_idle' and (time.time() - idle_start) < 300 and not self.is_levitating and self.is_here:
+        while self.state == 'desk_idle' and (time.time() - idle_start) < 300 and not self.is_levitating:
             # gentle pulse every 30s 振动一下 多个指令合并触发效果
             #TODO 待修改-60s振动一下（非底座待机模式）
             self.ble.shake_sync(6)# v=3 -> v=6
@@ -584,7 +584,6 @@ class dot():
                 else:
                     if self.state == 'desk_idle':
                         self.idle_waiting() #进入等待模式 5分钟内
-                return
                 if self.is_levitating or self.state != 'desk_idle':
                     self.idle_mode_running = False
                     if self.state == 'desk_idle':
