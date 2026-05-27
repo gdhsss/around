@@ -2,6 +2,8 @@
 
 基于 React + TypeScript + Vite 构建的情绪追踪应用前端，用于实时展示用户情绪状态、呼吸训练数据及自主神经系统相关生理指标。
 
+后端交接主文档见项目根目录的 [docs/HANDOFF.md](../docs/HANDOFF.md)。当前 Python 后端托管的是 `around-front-master/dist2`，而 Vite 默认构建输出为 `dist`；发布新前端时需要同步这两个目录或修改后端 `data_visualizer.py` 的 `NEW_FRONTEND_DIR`。
+
 ---
 
 ## 目录
@@ -655,12 +657,13 @@ interface UserData {
 ### 生产构建
 
 ```bash
-npx vite build
+npm run build
 ```
 
 - 输出目录：`dist/`
 - 资源自动分包与哈希命名
 - TypeScript 类型检查在构建时执行（`tsc && vite build`）
+- 当前后端实际托管目录是 `dist2/`，发布时需要确认产物目录与 `data_visualizer.py` 保持一致。
 
 ### Vite 配置摘要（`vite.config.ts`）
 
